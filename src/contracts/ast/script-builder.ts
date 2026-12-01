@@ -200,9 +200,18 @@ export const DEFAULT_FIELDS = [...MINIMAL_FIELDS, ...DETAIL_FIELDS] as const sat
 export const NOTE_TRUNCATE_LENGTH = 200;
 
 /**
- * Thin-default fields for project queries.
+ * Thin-default fields for project queries. Both subsets are checked against PROJECT_FIELD_NAMES at compile time
+ * (AUDIT #80), so a misspelled name fails the build.
  */
-export const MINIMAL_PROJECT_FIELDS = ['id', 'name', 'status', 'flagged', 'dueDate', 'deferDate', 'folder'];
+export const MINIMAL_PROJECT_FIELDS = [
+  'id',
+  'name',
+  'status',
+  'flagged',
+  'dueDate',
+  'deferDate',
+  'folder',
+] satisfies ReadonlyArray<(typeof PROJECT_FIELD_NAMES)[number]>;
 
 /**
  * Heavier project fields gated behind details=true.
@@ -224,7 +233,7 @@ export const DETAIL_PROJECT_FIELDS = [
   'lastReviewDate',
   'nextReviewDate',
   'completionDate',
-];
+] satisfies ReadonlyArray<(typeof PROJECT_FIELD_NAMES)[number]>;
 
 /**
  * Resolve effective task fields based on user input and details flag.
