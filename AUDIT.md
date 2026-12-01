@@ -1603,8 +1603,10 @@ Each was examined and should stay. Listed so the next audit does not re-litigate
 Almost every item above touches more than 10 files once tests are counted, and the set as a whole touches most of `src`.
 **Kip approved the blast radius on 2026-11-30.** The plan (tracks, slices, dependencies, the queued tickets each slice
 waits for, and the first slice written out in full) is the vault note
-`Technical/OmniFocus MCP Simplification Plan 2026-11-30.md`. No tickets are filed yet. The order below is the plan's
-starting point, chosen so each step makes the next one smaller and safer:
+`Technical/OmniFocus MCP Simplification Plan 2026-11-30.md`. Tickets for the first three tracks (wrong today, tests,
+tooling and docs) were filed on 2026-12-01 as OMN-403 to OMN-422; the plan maps each to its slice. The later tracks are
+filed as each starts. The order below is the plan's starting point, chosen so each step makes the next one smaller and
+safer:
 
 1. **Wrong today** (#80–#92). Small, independent, user-visible. #80 first.
 2. **Make the tests honest and movable** (#127, #128, then #125). Contract-true fixtures expose what is dead; an
