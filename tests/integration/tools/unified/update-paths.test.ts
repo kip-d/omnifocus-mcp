@@ -390,8 +390,9 @@ describe('OMN-138: live update paths (task + project, persisted read-backs)', ()
     // Move BY FOLDER ID — no name-resolution ambiguity in the destination ref.
     await updateProject(projId, { folder: subfolderId });
 
-    // Written when a project list could not return folderId (AUDIT #80, fixed).
-    // The two-step chain still holds and is kept: the ID assertion goes
+    // Written when a project list could not return folderId (AUDIT #80, fixed;
+    // a direct `folderId` assertion would now also work). The two-step chain
+    // still holds and is kept as the stricter check: the ID assertion goes
     // through one folders read: (a) the folder with the CAPTURED ID is the
     // run-scoped-unique destination; (b) the project reads back inside that
     // folder (scoped filter + name + path all agree).

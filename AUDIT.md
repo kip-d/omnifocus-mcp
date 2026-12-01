@@ -934,7 +934,7 @@ advertised `inputSchema`, descriptions, response shapes or error text a client c
 These are defects, not simplifications. They are listed first because several sit inside code that later items
 restructure, and a fix is cheaper before the move.
 
-- [ ] 80. A projects **list** query silently omits three advertised fields: `completionDate`, `folderId` and
+- [x] 80. [OMN-403] A projects **list** query silently omits three advertised fields: `completionDate`, `folderId` and
       `defaultSingletonActionHolder`. `handleProjectQuery` never passes `fields` to the script, so the script always
       emits `DEFAULT_PROJECT_FIELDS`, which lacks all three; `projectFieldsOnResult` can only narrow. Plain
       `details:true` loses `completionDate` too. A by-id lookup returns them
@@ -945,7 +945,8 @@ restructure, and a fix is cheaper before the move.
       `DEFAULT_PROJECT_FIELDS` from `PROJECT_FIELDS`, and add a script-text test on the list path. Wire: makes the
       advertised behavior true. Size S. V: HOLDS, widened (the reader found two fields, the verifier's probe a third);
       **confirmed live** on prod `5c2707c2` (completed projects, three fields requested, rows returned `id` and `name`
-      only).
+      only). Fixed in #320: the builder exports one `PROJECT_FIELD_NAMES` tuple that the schema's enum and the default
+      projection both use, with a parity test on the no-`fields` route; the same live query then returned all three.
 - [ ] 81. A failed tasks read hides the cause and ships the script. `execTaskScript` builds the error from a fixed
       message ("Failed to get tasks…") and drops `result.error`, so a timeout's text never reaches the client, while
       `error.details` carries the whole generated script. Handlers at `OmniFocusReadTool.ts:885,1000,1064,1129` drop the
