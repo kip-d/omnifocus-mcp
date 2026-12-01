@@ -848,3 +848,772 @@ threshold: **no tickets are filed until Kip approves the blast radius.** A sugge
 - (2) Startup env validation, #74 and #77 (3 files).
 - (3) Failure-log caps and log escaping, #75 and #78 (4 files).
 - (4) The #76 decision, then its own slice.
+
+## Simplification audit 2026-11-30 at 5c2707c2
+
+Purpose: catalog what is overwrought and could be trimmed or restructured **without losing functionality**. Analysis
+only; no code changed. The earlier audits hunted defects and attack surface. This one asks where the code is harder to
+follow or change than its job requires. A plan comes after this catalog is reviewed.
+
+Method: mechanical survey first, then six slice readers (analyze, write, read, core, unit tests, other tests and
+tooling), each read-only with a coverage manifest. Then an independent verifier per slice, told to refute: find the
+caller the reader missed, or the input that reaches the "unreachable" branch. Verifiers ran `tsx` probes against the
+real schemas where a claim could be tested without OmniFocus. One finding (#80) was also confirmed with a read-only
+query against production at this commit.
+
+Tools run: the TypeScript compiler API (import graph, function length and branch counts, class sizes), `ts-prune`, a
+normalized-line clone detector (8-line windows over `src`, 12-line over `tests`), `git log` churn and growth,
+`npm run test:unit` (220 files, 4,748 tests pass, 10.9 s). Unavailable: knip and jscpd (the auto-mode classifier blocked
+`npx -y` downloads; the three tools above cover the same ground). Deduped against items 1–79 and the open OMN tickets as
+of 2026-11-30.
+
+| Measure                                                           | Value                                                   |
+| ----------------------------------------------------------------- | ------------------------------------------------------- |
+| Hand-written `src` (excluding generated API snapshots)            | 42,386 lines, 137 files                                 |
+| Exact-clone duplication in `src`                                  | 340 lines (under 1%)                                    |
+| Import cycles in `src`                                            | 1 (`mutation-script-builder.ts` ↔ `mutation/defs.ts`)   |
+| The three tool classes (Analyze 3,851 / Write 2,809 / Read 1,752) | 8,412 lines, 20% of `src`; the three most-changed files |
+| `src` growth since 2026-03-26                                     | 33,906 → 42,386 lines (+25%)                            |
+| `tests` (`.ts` only) growth over the same period                  | 34,819 → 83,134 lines (+139%)                           |
+| `docs/`                                                           | 63,693 lines, 187 files                                 |
+| Findings from readers                                             | 96 (A 21, B 14, C 17, D 20, E 10, F 14)                 |
+| Verifier verdicts on A–E (82 findings)                            | 52 hold, 30 hold with corrections, 0 refuted            |
+
+**What it found.** The code is not copy-pasted, and the layering between directories is sound. The weight comes from
+five habits:
+
+1. **One class per tool holds everything for that tool.** Routing, script building, execution, result parsing, response
+   shaping, cache policy and business logic share a file. About half of the analyze class shares nothing with the other
+   half.
+2. **One rule written once per path.** Single-item and batch, tasks and inbox, rows and count, script side and
+   TypeScript side each carry their own copy. Most past defect lineages in this repo trace to a copy that was missed.
+3. **Validation moved to a strict boundary, and the defensive code behind it stayed.** Unit tests keep it alive by
+   mocking shapes the boundary rejects.
+4. **Options and layers for callers that no longer exist**: constant knobs still threaded into scripts, a compiler that
+   strips one wrapper, a filter pipeline with one emitter, `V2` names with no V1.
+5. **Nothing is ever removed from `tests/`, `scripts/` and `docs/`.** About 12,000 lines of scripts under `tests/`
+   cannot run. `docs/` is half again the size of `src`.
+
+**Rough size of the opportunity** (sums of reader estimates; not re-derived, so treat as order of magnitude):
+
+| Area                        | Removable without losing behavior                                        |
+| --------------------------- | ------------------------------------------------------------------------ |
+| `src`, delete tier          | about 2,900 lines, plus about 700 for the parked insights (#119, #137 i) |
+| `src`, collapse tier        | about 2,800 lines                                                        |
+| `src`, moved not removed    | about 3,500 lines leave the three tool classes; about 700 leave `src`    |
+| `tests/` unrunnable scripts | about 12,000 lines (plus 3,365 already in #53/#54)                       |
+| `tests/unit`                | about 3,000–4,000 of 60,866 lines                                        |
+| `docs/`                     | about 33,000 lines are plans and specs for shipped work                  |
+
+**Not findings** (decided, carried forward): the dual schema; the analytics `*-v3` template scripts staying templates;
+text assertions on emitted OmniJS plus `node:vm` execution; ticket-named regression pins; the generated API snapshots.
+
+**Verification.** `V:` on each item gives the verifier's verdict on the reader's facts.
+
+| Slice            | Findings | Holds | Holds with corrections | Refuted | Notes                                                            |
+| ---------------- | -------- | ----- | ---------------------- | ------- | ---------------------------------------------------------------- |
+| A analyze        | 21       | 12    | 9                      | 0       | one "dead branch" shown reachable by probe (#85)                 |
+| B write          | 14       | 9     | 5                      | 0       | both claimed bugs reproduced by probe (#82, #83)                 |
+| C read           | 17       | 12    | 5                      | 0       | one "dead key" shown load-bearing (#101); #80 confirmed live     |
+| D core           | 20       | 16    | 4                      | 0       | found the correlation id never reaches a tool (#120)             |
+| E unit tests     | 10       | 3     | 7                      | 0       | one "delete this test" shown to drop live pins (#102)            |
+| F tooling        | 14       | —     | —                      | —       | no verifier; 12 claims spot-checked by the coordinator, all held |
+| Docs (#134–#136) | —        | —     | —                      | —       | measured directly by the coordinator                             |
+
+Corrections are folded into the text below; where a verifier narrowed what is safe, the item says so. Reader reports,
+verdict files and probes are in the session scratchpad (`audit/slice-*.md`, `audit/verify-*.md`, `audit/probe*`), which
+does not survive a reboot. Every item here carries its own citation.
+
+Priority here reads as kind of work, not severity: **Wrong today** = a defect found on the way; **Delete** = nothing
+reaches it; **Collapse** = one rule in several copies; **Split** = move without changing logic; then tests, tooling and
+docs. Sizes: S = one file, under a day; M = a few files; L = cross-cutting, needs slicing. "Wire" means the tool names,
+advertised `inputSchema`, descriptions, response shapes or error text a client can see.
+
+### Wrong today — found on the way
+
+These are defects, not simplifications. They are listed first because several sit inside code that later items
+restructure, and a fix is cheaper before the move.
+
+- [ ] 80. A projects **list** query silently omits three advertised fields: `completionDate`, `folderId` and
+      `defaultSingletonActionHolder`. `handleProjectQuery` never passes `fields` to the script, so the script always
+      emits `DEFAULT_PROJECT_FIELDS`, which lacks all three; `projectFieldsOnResult` can only narrow. Plain
+      `details:true` loses `completionDate` too. A by-id lookup returns them
+      (`src/contracts/ast/script-builder.ts:1299-1315`; `src/tools/unified/schemas/read-schema.ts:206-225`;
+      `src/tools/unified/OmniFocusReadTool.ts:1363-1370`). Two unit tests assert `completionDate` works on lists and
+      pass only because they mock rows that already contain it (`OmniFocusReadTool.test.ts:289-322`);
+      `tests/integration/tools/unified/update-paths.test.ts:393-397` works around the gap in a comment. Fix: derive
+      `DEFAULT_PROJECT_FIELDS` from `PROJECT_FIELDS`, and add a script-text test on the list path. Wire: makes the
+      advertised behavior true. Size S. V: HOLDS, widened (the reader found two fields, the verifier's probe a third);
+      **confirmed live** on prod `5c2707c2` (completed projects, three fields requested, rows returned `id` and `name`
+      only).
+- [ ] 81. A failed tasks read hides the cause and ships the script. `execTaskScript` builds the error from a fixed
+      message ("Failed to get tasks…") and drops `result.error`, so a timeout's text never reaches the client, while
+      `error.details` carries the whole generated script. Handlers at `OmniFocusReadTool.ts:885,1000,1064,1129` drop the
+      text; those at `:1237,1383,1548,1606,1732` keep it (`src/tools/unified/OmniFocusReadTool.ts:864-894`;
+      `src/omnifocus/OmniAutomation.ts:186-199`). Fix: one `scriptErrorResponse(entity, result, …)` that always carries
+      `result.error`; decide whether `details.script` belongs on the wire (#137). Size S. V: HOLDS; the text does reach
+      the failure log, only the client loses it.
+- [ ] 82. `has_date_changes` in a task-update response is false when a date is cleared and for any `plannedDate` change.
+      It tests `safeUpdates.clearDueDate || clearDeferDate`, keys the sanitizer has already merged away
+      (`src/tools/unified/OmniFocusWriteTool.ts:906-911`). Fix with #107. Size S. V: HOLDS; reproduced by probe for
+      `clearDueDate:true`, `dueDate:null` and `plannedDate`.
+- [ ] 83. A batch dry run predicts different automatic tempIds than execution assigns. Execution numbers only the items
+      that lack a tempId (`auto_temp_${++counter}`, `OmniFocusWriteTool.ts:1749`); the preview uses the op's position
+      among all creates (`auto_temp_${index + 1}`, `:2609`). For `[create{tempId:'a'}, create{}]` the preview reports
+      `auto_temp_2` and execution assigns `auto_temp_1`. Fix with #110. Size S. V: HOLDS; reproduced by probe.
+- [ ] 84. Cached analyze results misreport themselves. Recurring `analyze` and `patterns` cache the whole response and
+      return it verbatim, so a hit reports `from_cache: false` and the first call's `timestamp` and `query_time_ms`
+      (`OmniFocusAnalyzeTool.ts:2499-2503,2557,2567-2571,2624`). `list_for_review` patches metadata on a hit but spreads
+      the cached metadata last, so the stale timestamp wins (`:3550-3560`). The recurring `analyze` key has no version
+      token, unlike every other analytics key. Fix with #112. Size S. V: HOLDS (mechanics); one test replays the
+      recurring cache but asserts only `success` (`OmniFocusAnalyzeTool.test.ts:1137`).
+- [ ] 85. `manage_reviews` accepts an empty project id. `projectId` is `z.string()` with no `.min(1)` and `superRefine`
+      tests `!== undefined`, so `mark_reviewed` with `projectId: ''` passes validation and sends a script with
+      `projectId: null`; `set_schedule` reaches an empty id list (`src/tools/unified/schemas/analyze-schema.ts:178-284`;
+      `OmniFocusAnalyzeTool.ts:3707-3711,3797-3801`). The same handler's error suggestion says "Try again with
+      updateNextReviewDate=false", a key the strict schema rejects (`:3721`). Fix: `.min(1)`; replace the suggestion.
+      Size S. V: the reader called these branches dead; the verifier's probe **refuted** that and found the gap.
+- [ ] 86. Name-based recurrence inference checks `'weekly'` before `'biweekly'` in both recurring scripts, so a task
+      named "biweekly …" infers weekly (`src/omnifocus/scripts/recurring/analyze-recurring-tasks-ast.ts:119,131`;
+      `get-recurring-patterns.ts:105,119`). Fix with #114. Size S. V: HOLDS with a correction: "every 2 weeks" still
+      reaches the biweekly branch in the analyze copy.
+- [ ] 87. Task sort and field handling differ by path in ways nobody chose (`OmniFocusReadTool.ts:359,645,678,843-845`;
+      `src/tools/tasks/task-query-pipeline.ts:266-316,368-398`):
+      - `sort: []` on tasks keeps the empty array (`compiled.sort ?? default`), so `mode:'overdue'` loses its default
+        sort-before-cap and still reports `sort_applied: true`. Projects normalize `[]` to undefined.
+      - Today mode's injected `reason`/`daysOverdue`/`modified` leak into the default response (no `fields`).
+      - `sort: flagged asc` orders flagged-first in `smart_suggest` (TypeScript `sortTasks`) and unflagged-first on
+        every other task path (OmniJS comparator).
+      - Fix with #115. Each is a small wire change; the `flagged` ordering is a decision (#137). Size S. V: HOLDS; the
+        `flagged` divergence is the verifier's, shown by probe.
+- [ ] 88. Duplicate-project-name warnings are computed and thrown away. When `filter.project` resolves by name to
+      several projects, the OmniJS row script emits `warnings` and `duplicateProjects`; the JXA wrapper copies a fixed
+      key list and drops both (`src/contracts/ast/script-builder.ts:478-494`;
+      `src/omnifocus/scripts/tasks/list-tasks-ast.ts:117-131`). Fix: surface them (a wire addition) or delete the block
+      and the emitter bookkeeping that feeds it (about 30 lines; keep `project` on the preamble object). Decision
+      (#137). Size S. V: HOLDS.
+- [ ] 89. `summary.total_items_analyzed` is 0 for `productivity_stats` and `workflow_analysis`.
+      `createAnalyticsResponseV2` duck-types `data.stats.totalTasks`; productivity nests it under `stats.overview`, and
+      workflow matches nothing (`src/utils/response-format.ts:540-570`). Fix: each op passes the count (extends
+      [OMN-393]). Wire. Size S. V: HOLDS (read, not run).
+- [ ] 90. The error taxonomy's internal-error branch invents a support contact at a third party's domain:
+      `support@omnifocus.com` and `https://docs.omnifocus.com/…` (`src/utils/error-taxonomy.ts:329-330`;
+      `src/utils/error-recovery.ts:58`). No reader copies those fields to the wire today. Remove them now, ahead of #94.
+      Size S. V: HOLDS (probe: the internal-error branch sets both).
+- [ ] 91. Three stale statements a user or operator can see:
+      - The startup banner logs "OmniFocus MCP v3.0.0" (`src/tools/index.ts:43-45`); `package.json` is 4.1.0.
+      - The invalid-date backstop in `localToUTC` says a date-only input "becomes midnight"; the defaults are 08:00,
+        12:00 and 17:00. Building the message can run `execSync('systemsetup -gettimezone')`
+        (`src/utils/timezone.ts:12-77,191-249`). Not on the wire today: the schema's calendar check rejects every input
+        that would reach it.
+      - `DiagnosticOmniAutomation` caps scripts at a hardcoded 100,000 with the comment "Same as parent class"; the
+        parent's cap is about 392 KB (`src/omnifocus/DiagnosticOmniAutomation.ts:35-36`).
+      - Fix with #96, #120, #116. Size S. V: banner and cap HOLD; the date message corrected as above (the reader
+        thought a client could see it).
+- [ ] 92. Safety nets that are not connected:
+      - CI's "Verify MCP server startup" step ends `&& echo ✅ || echo ❌` and cannot fail; two more steps only `echo`;
+        one job is `if: false` (`.github/workflows/ci.yml:122-135,150-162,164-202`).
+      - `vitest.config.ts` puts per-suite timeouts under `test.env` (which sets environment variables) and coverage
+        thresholds under a `global` key (which vitest reads as a file glob). Neither is enforced (`:59-66,84-93`).
+      - `npm run benchmark` calls removed tool names and never checks `success`, so it would time error replies
+        (`scripts/benchmark-performance.ts:135-138,359-473`; read, not run). OMN-369 named it as the performance signal.
+      - `tests/manual/test-batch-proper.sh` creates a project named `BATCH_VERIFY_CLEAN` in the live database with no
+        test prefix and no sandbox guard.
+      - Fix with #131–#133 and #125. V: no verifier; each spot-checked by the coordinator.
+
+- [ ] 138. The two tools set a project's review interval through two input shapes and two lowerings, and they store
+       different things. `omnifocus_write` (project create and update) accepts days or `{steps, unit}`, converts to days
+       at 30 per month and 365 per year, then picks a unit back from the day count (`write-schema.ts` `UNIT_TO_DAYS`;
+       `mutation/defs.ts` `reviewIntervalUnit`): `{steps: 90, unit: 'days'}` is stored as 3 months and
+       `{steps: 30, unit: 'weeks'}` as 7 months. `manage_reviews` `set_schedule` accepts
+       `{unit: 'day'|'week'|'month'|'year', steps}` and passes the pair through unchanged. Fix: one interval schema and
+       one lowering that keeps the caller's unit. Wire: write would store the unit as given. Size S. Found 2026-11-30
+       during the #137 (l) walk; read from code, not live-checked, no verifier.
+
+### Delete — nothing reaches it
+
+- [ ] 93. Result parsing that the strict response schemas made unreachable, and the test mocks that keep it alive.
+      `OmniAutomation.executeJson` maps the known error shapes to a `ScriptError`, then strict-parses success, and
+      `execJson` never throws. Downstream code still copes with shapes that can no longer arrive:
+      - Write: `unwrapV3Envelope`, the `JSON.parse` of a string result, the missing-`taskId` check and OMN-63 backfill,
+        `extractEmbeddedScriptError`, `unwrapUpdateResult`, `.task ||`, `data.project?.id`, the `unwrapScriptEnvelope`
+        in tag manage (`OmniFocusWriteTool.ts:83-91,627-647,660-721,830-857,880-884,2212,2571`). **Keep**
+        `name || 'Unknown'`: the update schema accepts `name: ''` and a probe showed it firing.
+      - Analyze: `!isScriptSuccess` after `isScriptError` (`:1507-1510,2519-2528,2589-2598`), the workflow `NO_DATA`
+        branch, string `JSON.parse` of the scan, the `data?.items` / `INVALID_RESPONSE` fallbacks in
+        `reviewsListForReview`, the velocity `|| '0'` guards, and #65's productivity fallback. **Flag, don't silently
+        delete,** `!parsed.scanMeta`: it was kept as a deliberate fail-closed guard in the PR #312 review.
+      - Read: nine `items`/`perspectives` fallbacks and two schema variants no script produces
+        (`OmniFocusReadTool.ts:658,781,831,1073,1138,1397,1620,1661,1744`).
+      - Unit tests pin the dead paths with payloads production cannot return: six in `OmniFocusWriteTool.test.ts`
+        (`:182,234,307,729,754,2312`) and 11 productivity mocks of a bare `{summary: …}`. Fix: read `result.data` as the
+        schema's inferred type (see #113), delete the branches, rebuild the mocks as real `ScriptResult` values. About
+        −300 `src` lines. Wire: none for real script output. Size M. V: HOLDS with the two keeps above; each payload was
+        run through the real schema by probe. Extends #60 and #65.
+- [ ] 94. Error classification that never classifies. Extends #59, #63, #67.
+      - The three analyze classifiers map "timeout", "-1743", "not running" to specific codes, but sit in `catch` blocks
+        a script failure never reaches (it is returned, not thrown), so a real timeout gets the flat `STATS_ERROR` /
+        `ANALYSIS_ERROR` (`OmniFocusAnalyzeTool.ts:103-123,1129-1157,2370-2403`). #63 proposed merging the three; merged
+        as they are, they stay dead. Either delete them and let the catches use `handleErrorV2` (−70 lines), or apply
+        one classifier to `result.error` in the returned-error branch. The second changes wire error codes for real
+        failures, for the better: a decision (#137). V: HOLDS; the verifier read every path out of `execJson` and found
+        no input that yields a specific code today.
+      - `categorizeError` (255 lines, 41 branches) decides only the failure-log category and the metrics breakdown for a
+        returned error. `createCategorizedError` takes 11 positional parameters; five fields have no reader; the
+        `context` parameter is never passed (`src/utils/error-taxonomy.ts:37-78,83-337`). The taxonomy reaches the wire
+        only for thrown errors, through `handleExecuteError` and seven direct `handleErrorV2` calls. The same
+        permission-error test (`-1743` or `1743`) is written in ten places and the permission-instructions text in three
+        (`src/tools/base.ts:73-83,414-452,572-578,662`; `src/utils/error-recovery.ts:52-81`;
+        `src/utils/permissions.ts:49-66,103-109`; the three analyze classifiers above). Fix: a table of
+        `{type, patterns, message, recovery, actionable}` rows; after #59's deletions and the analyze decision, two
+        classifiers remain (taxonomy, startup permission probe). `error-taxonomy.ts` 409 → about 200. Keep the
+        `ScriptErrorType` string values byte-identical: the failure-log clustering reads them offline. V: HOLDS, with
+        the count corrected from seven to ten.
+      - Size M.
+- [ ] 95. Knobs that are constant at their only production caller still cross into the scripts and fork logic there
+      (`OmniFocusAnalyzeTool.ts:555-556,582,1231-1240,2281,2313,2486-2490,3534-3535`):
+      - productivity `includeProjectStats = includeTagStats = true`, `includeInactive: false`
+      - workflow `includeRawData = false`, with about 80 lines of byte-budget machinery behind it
+        (`workflow-analysis-v3.ts:74-113,381-417,530-543`)
+      - recurring `activeOnly`, `includeCompleted`, `includeDropped`, `includeHistory`; the third filter clause is
+        logically dead in every configuration, in both scripts
+      - reviews pass only `{operation, daysAhead: 7}`; the script also implements `overdue`, `status`, `folder`, `limit`
+      - pattern `include_completed: false`, which is why `isLiveTask` exists; only two of seven detectors use it, and
+        `estimation_bias.completed_with_estimates` is always 0
+      - Also: `generatePatternSummary` computes a health score and five totals that nothing returns (`:2232-2268`, and a
+        stale comment at `:623-626` says it ships); the meeting-notes text path carries `existingProjects` (always
+        undefined, so `matchToProject` never runs), an unproducible `'projects'` mode and three flags never read
+        (`:2691-2713,3243,3350-3358,3410-3431`); `normalizeProjectStatus` normalizes a JXA vocabulary the OmniJS scan no
+        longer emits (`:180-196`); `review_gaps` averages a field it is never given
+        (`review-gaps-analyzer.ts:7,22,59-64`). About −300 lines across tool and scripts. Wire: none for the constant
+        values; `completed_with_estimates` and `include_raw_data` are on the wire (#137). Size M. V: HOLDS with a
+        correction: script vm tests pass the non-production values (`includeInactive:true`, recurring
+        `includeHistory:true`, reviews `overdue`/`status`), so budget for re-targeting them, not just dropping an
+        argument.
+- [ ] 96. Write-path and executor leftovers:
+      - `formatForCLI` acts only when `MCP_CLI_TESTING` is set; nothing sets it (`OmniFocusWriteTool.ts:2769-2804`).
+      - `BatchCreateSchema` and `BatchItemSchema` are never parsed at runtime; the description text on them was
+        hand-edited in OMN-239 and OMN-243 although nothing advertises it (`schemas/batch-schemas.ts:17-61`). See #102
+        for their test.
+      - The `{kind:'notFound'}` resolution exists only so the validator and emitter can reject it; no lowering
+        constructs it (`mutation/types.ts:46,51`; `validator.ts:24-25,196-243`; `emitter.ts:136,159,279`).
+      - `DependencyGraph.getStats`/`getRootItems`, the `resolveParentTask` alias, the compiled batch `target`, the
+        `?? true` defaults that repeat the schema's, and "inlined from BatchCreateTool" banners.
+      - `OmniAutomation.executeBatch` has no caller (`OmniAutomation.ts:392-424`).
+      - `MetricsCollector`: four record fields never set (`cacheHitRate` is always undefined), `correlationId` never
+        read, four methods with no caller (`src/utils/metrics.ts`).
+      - `createLogger`: a per-call context parameter nothing passes, a `STRUCTURED_LOGGING` mode nothing enables, an
+        `[ERROR_METRIC]` line nobody emits though `docs/user/PRIVACY_AND_LOGGING.md` documents it
+        (`src/utils/logger.ts:123-247`).
+      - `PermissionChecker`: a singleton with a 15-second cache for one startup call (also [OMN-396]);
+        `script-size-monitor.ts` options for one fixed caller; `getSystemTimezone`'s chain of child processes for one
+        error message; `safe-io.ts`'s self-declared-dead envelope types; `SystemTool`'s unreachable `default` branch.
+      - About −650 lines. Wire: `method:'ast'` metadata, the `'tags'` tool name in `tag_manage` envelopes and the "URL
+        scheme not implemented" message are visible and stay unless decided (#137). Size M across several small PRs. V:
+        HOLDS (both halves). Extends #60.
+- [ ] 97. Read-path machinery with no production consumer:
+      - `FilterPipeline` advertises a pluggable emitter; `emit()` takes no argument and the JXA emitter went in OMN-64.
+        Validator tautology warnings are computed on every call and discarded. `getFieldAccessor` is an identity
+        function. `types.ts` exports six node factories and type guards that `builder.ts` re-declares privately.
+        `buildAST` runs three times per task list query (`filter-generator.ts:65-126`; `validator.ts:299-358`;
+        `emitters/omnijs.ts:239-244`; `types.ts:106-124,515-537`). **Keep** `isLiteralNode`: `QueryCompiler` uses it.
+      - The TypeScript re-sort on the main task path cannot run (`OmniFocusReadTool.ts:645,667-670`). Keep `sortTasks`
+        itself; `smart_suggest` uses it.
+      - Filter keys with no reader or no producer: `TaskFilter.mode/limit/offset`, `hasRepetitionRule`, `project`;
+        `ProjectFilter.needsReview/folderId/limit/offset`; `CompiledQuery.fastSearch`. The `NormalizedTaskFilter` brand
+        is optional, so it enforces nothing yet must be stripped at runtime (`src/contracts/filters.ts`). **Do not
+        delete `projectStatus`** (#101). `SystemTool.ts:397` sets `mode` and `limit`, and `FILTER_PROPERTY_NAMES` lists
+        these keys; both need the same edit.
+      - The perspectives script prepends the whole helper bundle (14 helpers, `HELPER_CONFIG`, `validateProject`) and
+        calls only `formatError`; so does `get-recurring-patterns.ts`. Nothing reads `HELPER_CONFIG`
+        (`scripts/shared/helpers.ts:8-169,207-310`; `helper-context.ts`). About −330 lines.
+      - Two of three tag script modes (`'names'`, `'full'`) and three options serve only the cache warmer, whose entries
+        nothing reads (`tag-script-builder.ts:115-192,314-488`). About −290 lines once [OMN-349] removes the warmer
+        path.
+      - About −850 lines. Wire: none. Size M. V: HOLDS with the two keeps. Extends #57.
+- [ ] 98. Barrels and forwarding layers. Extends #56, #57.
+      - `src/contracts/ast/mutation/index.ts` has zero `src` and `scripts` importers and 15 test importers; it produces
+        129 of `ts-prune`'s 261 unused-export lines, hiding the real ones. Point the tests at the defining modules and
+        delete it.
+      - `src/omnifocus/script-response-schemas.ts` only re-exports, is bypassed by two direct imports, and re-exports
+        five names nothing in `src` imports. Keep one door: 17 test files import the barrel path, so keeping the barrel
+        and removing the bypasses is the lower-churn choice.
+      - `AnalysisCompiler` returns `input.analysis` with `scope: undefined` added (113 lines plus a 100-line test).
+        After #64 it is the identity function.
+      - `MutationCompiler.compile` mostly copies fields; see #108.
+      - Wire: none. Size S each (the mutation barrel touches 16 files, all mechanical). V: HOLDS.
+- [ ] 99. `V2`–`V4` suffixes with no surviving sibling. 15 exported names (`createErrorResponseV2`, `OperationTimerV2`,
+      `StandardResponseV2`, `buildListTasksScriptV4`, …), 447 uses across `src` and `tests`; none of the nine checked
+      has an unsuffixed definition. Internal names only; the wire literal `optimization: 'summary_first_v2'` stays.
+      Rename in the same pass as #121, or leave: churn with no behavior. Size M (mechanical). V: measured by the
+      coordinator.
+
+### Keep — a reader called it dead and a verifier showed otherwise
+
+- [x] 100. ~~`.id || taskId` in the task-update response is a dead fallback.~~ `taskId` is the only source of the id
+       (verify-b).
+- [x] 101. ~~`TaskFilter.projectStatus` has no reader.~~ It is the only key on which
+       `AND:[{status:'dropped'},{status:'completed'}]` conflicts in `mergeConflictChecked`. Without it that filter
+       compiles to `completed === true && taskStatus === Dropped`, which never matches, and a loud VALIDATION_ERROR
+       becomes a silent empty result (verify-c, by probe).
+- [x] 102. ~~Delete most of `tests/unit/tools/batch/batch-schemas.test.ts` with the dead schemas (#96).~~ Through the
+       dead wrapper it holds the only pins for live `CreateDataSchema` behavior: `project: null` on create, rejection of
+       legacy `'on-hold'` and `'done'`, acceptance of `YYYY-MM-DDTHH:mm`, string coercion of `flagged` /
+       `estimatedMinutes` / `sequential` on create, and string coercion of the four batch options (which no test
+       anywhere covers for the live schema). **Port** those cases to `write-schema.test.ts` (verify-e).
+- [x] 103. ~~"OMN-239 control" and "OMN-243 control: clean rollback" are duplicate tests.~~ They send different requests
+       (`stopOnError`, `parentTaskId`, mocked vs real delete builder) and assert different things (verify-e).
+- [x] 104. ~~A per-file `afterEach(() => vi.restoreAllMocks())` is the safe way to drop 33 manual `mockRestore` calls.~~
+       A probe showed it also removes the `tests/support/setup-unit.ts` stub on `OmniAutomation.prototype.executeJson`,
+       after which a test without its own stub reaches `osascript`. Restore named spies, or re-install the stub in a
+       `beforeEach` (verify-e).
+
+### Collapse — one rule, several copies
+
+- [ ] 105. The task-row script exists as four templates (filtered and inbox, each sorted and unsorted, about 330 lines).
+       They differ in the collection iterated, a `mode` label and a warnings block. The two outer builders repeat the
+       same effective-filter, honesty, projection and folder-guard sequence line for line
+       (`script-builder.ts:508-619,688-762,816-993`). Drift lineage: OMN-218 round 2 (inbox had no folder guard),
+       OMN-330 (inbox projection skipped `dueSoonDays`), OMN-335 slice 2 (inbox had no sort). The count script is a
+       fifth loop with its own semantics: a `maxScan` cap of 10,000, a per-task `try/catch` that silently uncounts a
+       throwing task, and the completed default applied inside the predicate (`:2010-2132`); projects and folders
+       already count by running the row script with `limit: 0`. Lineage: OMN-52, OMN-190. Fix: one
+       `buildTaskRowsScript(filter, {source, sort, …})`; by-id single becomes by-ids with one id; count becomes the row
+       template with `limit: 0`. 9 task builders and wrappers become 3. About −280 lines. Wire: `mode` and the wrapper
+       metadata reach one response, `system` diagnostics `testScript:'list_tasks'` (`SystemTool.ts:394-401`);
+       `filters_applied` on countOnly is visible; the count edge cases change (#137). Extends [OMN-312]. Size M. V:
+       HOLDS with the diagnostics correction.
+- [ ] 106. Read scripts return seven result envelopes, and each handler re-declares the shape with an `as {…}` cast. The
+       task wrapper builds ten metadata keys; the handler reads one. The JXA wrapper (`Application('OmniFocus')` +
+       `evaluateJavascript(JSON.stringify(src))` + catch) is written nine times across three files; the OmniJS
+       `getFolderPath` three times; `x ? x.toISOString() : null` 13 times (`list-tasks-ast.ts:117-131,181-194`;
+       `script-builder.ts:1535-1544,1630-1668,1692-1701,1811-1820,1944-1970`; `tag-script-builder.ts`). Fix: one read
+       envelope from one `wrapOmniJS(src, context)`, one `FOLDER_PATH_SNIPPET`, handlers typed by `z.infer`. Include the
+       analyze tool's own copy of the task envelope schema (`OmniFocusAnalyzeTool.ts:342-345`). About −150 lines. Wire:
+       none except the diagnostics path in #105. Extends [OMN-160]. Size M. V: HOLDS with the two additions.
+- [ ] 107. "The data for creating a task" has about nine types and seven hand-written conversions, renaming `project` →
+       `projectId` → `project` twice, ending in a double cast. The three task mappings disagree on defaults that
+       `lowerTaskCreate` normalizes anyway (`OmniFocusWriteTool.ts:470-482,556-563,599,1737-1752,2037-2060,2257-2276`;
+       `mutation/defs.ts:456-495`; `mutation-script-builder.ts:445-450,700-714`). Lineage: OMN-198 then OMN-206 (PR
+       #142, the Vertical Contract Matrix's layer-4 example) fixed the same dropped field in two of the copies.
+       Local→UTC date conversion is hand-written at 22 call sites in 10 places, with three different failure behaviors.
+       `sanitizeTaskUpdates` (123 lines) repeats the strict schema's allow-list and the lowering's clear-flag handling,
+       and returns `Record<string, unknown>`, so the update payload is untyped from there to the lowering
+       (`utils/task-sanitizer.ts`). Fix: one `toTaskCreateData(data, container)` for all three routes;
+       `BatchTaskSpec = TaskCreateData & {tempId, parentTempId?}`; one `toUTCDates()`; delete `TaskCreationArgs` and the
+       sanitizer. About −330 lines. Wire: removing the sanitizer changes the `changes` echo and `fields_updated` for
+       clear flags, and the "No valid updates provided" early return for `changes:{}` and for all-false clear flags
+       (#137). Size M. V: HOLDS (B2); B5 and B6 with the count and early-return corrections.
+- [ ] 108. Write routing is written three times and handlers repeat one skeleton eight times. The task
+       update/complete/delete `switch` appears in `executeValidated` and again in `dispatchTaskOperation`; the project
+       `switch` in `handleProjectOperation` and again in `dispatchBatchOp`; `buildTaskCompiledForBatch` hand-builds a
+       second `CompiledMutation` (`OmniFocusWriteTool.ts:430-453,1193-1251,1685-1713,1851-1888`). Each handler is timer
+       → missing-parameter block → build → `execJson` → error block → invalidate → respond, about 160 skeleton lines
+       across eight; task and project complete/delete are line-for-line twins (`:726-1036,1256-1513`). There are 34
+       `createErrorResponseV2` sites. Fix: one `runOp(target, operation, …)` used by single and batch routes, and a
+       table of `{build, schema, errorCode, hint, cacheEvent, respond}` rows with one `runWrite`. About −400 lines.
+       Wire: keep error codes and hints per row. Size M. V: HOLDS.
+- [ ] 109. Batch follow-ups build a full single-op response, then `batch-response-flatten.ts` re-parses it. The entity
+       sits in one of three places depending on the handler, and the flattener must know all of them
+       (`OmniFocusWriteTool.ts:1585-1605,1657-1680,1867-1888`; `batch-response-flatten.ts:74-213`). Lineage: OMN-333 (PR
+       #282), every complete/delete row flattened to `id:'unknown'`. Fix: split each handler into execute (a small typed
+       outcome) and respond; batch consumes outcomes. About −120 lines. Wire: the batch row shape must come out
+       identical. Size M. V: HOLDS; commit confirmed.
+- [ ] 110. Batch create has two executors and four copies of the tempId rules. The fast path (one script) is skipped for
+       any item with a `repetitionRule`, a reason from before the mutation AST: `lowerTaskCreate`, which both paths
+       share, already lowers repetition (`OmniFocusWriteTool.ts:2016-2101,2242-2334`; `mutation/defs.ts:382-400`).
+       Repeating-task batches pay one process spawn per item. "Duplicate tempId" and "unknown parent" are each checked
+       in up to four places with different wording, and the preview never checks cycles. A tool-level pre-flight guard
+       re-checks creates that every `MUTATION_DEFS` route now guards, with a stricter rule for in-batch children
+       (`:1522-1545`). Fix: add `repetitionRule` to `BatchTaskSpec`; let the preview build the same `DependencyGraph`
+       execution uses (fixes #83). About −160 lines. Wire: preview error strings change; failure granularity changes for
+       repeating-task batches; needs a live `/verify` (matrix row 6). The pre-flight's reject-before-any-create property
+       is a decision (#137). Size S then M. V: HOLDS; the stale reason is in commit `3d469c21`'s original comment. No
+       test depends on the pre-flight.
+- [ ] 111. `mutation-script-builder.ts` is a 610-line test sandbox guard plus 12 copies of a four-line pipeline;
+       `tag-mutation-script-builder.ts` has 7 more. Each runs `dispatchMutation → validate → emit → wrapInLauncher` and
+       returns `operation`/`target`/`description` fields only tests read. `defs.ts` imports 9 guard functions and
+       `BatchTaskSpec` from the builder, and the builder imports `dispatchMutation` from `defs.ts`: the only import
+       cycle in `src`. The guard's startup half lives in `src/utils/sandbox-guard.ts`, which is why #74 has two places
+       to look. Fix: move the guard and `BatchTaskSpec` out; add one `buildMutationScript(key, data)` beside
+       `dispatchMutation`; delete both builder files. About −250 lines; a new route then needs a registry entry only.
+       Wire: none. Size M (over 10 files with tests: blast-radius approval). V: HOLDS with the counts corrected.
+- [ ] 112. Four analytics runners are about 55% copied skeleton (about 295 of 534 lines): cache lookup, build, run,
+       error map, reshape, cache set, respond. The cache comes in three incompatible styles (reshaped data; whole
+       envelope replayed; whole envelope with patched metadata), hit and miss paths emit different metadata keys, and a
+       "bump vN when the cached shape changes" rule is restated in six comments
+       (`OmniFocusAnalyzeTool.ts:548-654,806-944,1002-1158,2274-2404,2482-2626,3547-3561`). Fix: one
+       `runCachedAnalytics({op, key, script, schema, reshape, findings, …})` with one cache style and the version inside
+       the helper. About −200 lines; fixes #84. Wire: cache-hit metadata becomes consistent with misses. Size M. V:
+       HOLDS.
+- [ ] 113. Hand-written types shadow schema-inferred types, and one is a phantom. `SlimTask`, `ProjectData`, `TagData`
+       duplicate `SlimmedDataSchema`; `ReviewListData` duplicates `REVIEWS_LIST_TYPED_SCHEMA` and admits an `items` key
+       the strict schema rejects; `ScriptExecutionResult` is a looser twin of `ScriptResult`; `TaskOperationDataV2`
+       types only error envelopes whose `data` is `{}`; each pure analyzer declares its own input row, so the tool
+       reshapes scan rows before every call. Seven modules describe a script result or a tool response; three carry the
+       information (`script-result-types.ts`, `response-schemas/*`, `response-format.ts`). Six task-shaped types exist,
+       two of them live. Lineage: `SlimTask` declared two field names no emitter wrote, which "silently zeroed
+       waiting_for's days_waiting" (PR #227 round 4). Fix: `z.infer` everywhere; delete `script-response-types.ts` and
+       `response-types-v2.ts`, moving about 60 surviving lines next to their one consumer. About −330 lines. Wire: none.
+       Size M. V: HOLDS. Extends #56, #58, #65.
+- [ ] 114. Rules that exist on both sides of the script boundary, or twice on one side:
+
+
+      - Review-due status in four places with two rounding rules (`Math.ceil` in the script and the handler,
+        `Math.floor` in `review-gaps-analyzer.ts`); `now` is threaded from TypeScript into the script only to keep two
+        copies in step; `list_for_review` then repeats `capped` and `cap` at the top level of metadata and inside
+        `coverage` (`projects-for-review.ts`; `OmniFocusAnalyzeTool.ts:3602-3644,3675-3677`).
+      - "Overdue" in five places; TypeScript `analyzeDeadlines` rounds a task one hour overdue to 1 day, the overdue
+        script to 0. `pattern_analysis` runs two due-date-bunching detectors with thresholds `> 5` and `> 8`, and the
+        first one's message says "5+".
+      - "Available": `wip_limits` re-derives it in TypeScript while the scan already computes per-project counts in
+        OmniJS; `sequential: false` is hardcoded (#29).
+      - Recurrence-rule parsing and name inference in two scripts that have drifted; one carries game-specific
+        project-name heuristics the other lacks.
+      - The screen-and-evidence envelope built twice (`waiting_for` inline, `clarify_candidates` extracted).
+      - `date-extraction.ts` re-implements `formatLocalDay` (#26).
+      - Fix: one snippet per rule in `scripts/shared/`, the script emitting per-row status so the handler loop goes.
+        About −200 lines; fixes #86. Wire: day counts, `deadline_health.items.bunched_dates`, `available_tasks` and
+        inferred frequencies can change (#137); A11 needs a live check. Size M. V: HOLDS with corrections folded in.
+
+- [ ] 115. Query-compiler and mode repetition:
+
+
+      - Three near-identical 18-line disposition tables that are really allow-lists of 0–2 keys; a reject loop that
+        cannot fire (`TASK_KEY_DISPOSITION` has no `'reject'` entry); two AND-merge implementations with one conflict
+        rule; seven near-identical empty-branch error blocks (`compilers/reject-filters.ts:19-95`;
+        `QueryCompiler.ts:205-303,354-365`; `transform-project-filters.ts:198-303`; `filter-merge.ts:119-146`).
+      - Mode semantics live in five places; the mode list is spelled in four type and enum declarations plus the
+        advertised enum; `forecast_past` re-enters `handleTaskQuery` recursively and patches `metadata.mode` back
+        (`task-query-pipeline.ts:43-178`; `OmniFocusReadTool.ts:300-346,916-968`).
+      - Five sort types and three comparators for one concept; `SortOption` omits `plannedDate`, papered over with
+        casts.
+      - Tasks and projects each normalize `sort`, `id` and injected fields their own way (#87).
+      - Fix: allow-list constants; one `emptyBranchError`; `MODE_DEFINITIONS` entries gain `injectFields` and
+        `metaLabel`; one `normalizeQueryControls`. About −300 lines. Wire: error wording must be preserved. Extends
+        [OMN-354], [OMN-368]. Size M. V: HOLDS.
+
+- [ ] 116. Two osascript executors with two ~100-line spawn functions. `DiagnosticOmniAutomation` extends
+       `OmniAutomation` but re-implements the spawn; OMN-321 (`c25bd7b5`) and OMN-359 (`87cbc18f`) each patched both
+       copies. It skips `monitorScriptSize` and pending-operation tracking ([OMN-327]). Fix: one
+       `spawnOsascript(script, {timeoutMs, onEvent?})`. About −90 lines. A merged spawn has to choose on four points
+       where the copies differ today: the diagnostic one hardcodes a 120 s timeout and ignores
+       `OMNIFOCUS_SCRIPT_TIMEOUT`; its error details carry the unwrapped script; it always wraps; it imports
+       `child_process` statically while the parent imports it dynamically for `vi.mock`. Wire: `system diagnostics`
+       success output unchanged if the wrapper stays; failure details and the size cap change. Size S. V: HOLDS, with
+       those four differences added by the verifier.
+- [ ] 117. Stdio and HTTP each build their own shutdown, and pending operations drain three ways. `runServer` evaluates
+       the cache-warm flags twice, once to decide and once to choose a log line; that block is why it nests five deep
+       (`src/index.ts:54-408`; `src/utils/shutdown.ts`). In `http-server.ts`, auth is stored and checked in two classes,
+       `writeHead` + `JSON.stringify({error, message})` appears 21 times, GET and DELETE are the same 30 lines. About
+       −280 lines. Sequence with [OMN-400] (SDK v2 `serveStdio`) and [OMN-356] rather than ahead of them. The stdin-EOF
+       unbounded drain is load-bearing. HTTP is a live transport (the KMM server, the Windows setup guide): this is
+       consolidation, not removal. Size M. V: HOLDS. Extends [OMN-373], [OMN-375].
+- [ ] 118. The read-path cache stores three entry shapes for three entities (projects rebuild the response, tags store
+       the whole response, folders rebuild); the tags key is a constant fossil of an old option tuple; `CacheManager`
+       computes a SHA-256 over the payload on every `set` and every `get` of an in-process `Map`; `invalidate(cat)` and
+       `clear(cat)` do the same thing; `validateAllEntries` has no caller. `CacheWarmer` builds a whole
+       `OmniFocusReadTool`, the only `cache → tools` import (`OmniFocusReadTool.ts:1338-1360,1515-1538, 1717-1748`;
+       `src/cache/CacheManager.ts:59-178,279-294`). Fix: one `cachedList(category, key, fetch, toResponse)`. About −60
+       lines. Land with #24 [OMN-349]. Size M. V: HOLDS.
+- [ ] 119. Prompts and the parked insights:
+
+
+      - Six one-method classes hold prose: 43 `{role, content:{type:'text', text}}` literals, about 250 of 994 lines
+        are wrapper; `toPromptReference` has no caller; a third hand copy of the cache TTL table (#39). The prompt
+        examples match today's schemas, and nothing tests that. Superseded in part by [OMN-402] (render prompts from
+        the skill's reference files): do it there.
+      - `src/contracts/ast/insights/` (696 `src` lines, 351 test lines, plus `analytics-types.ts`) is parked for
+        OMN-95. Its banner says the live `workflow_analysis` "still uses the script-side insight pipeline"; OMN-291
+        deleted that pipeline, and absence tests now pin the response as measurements only. Finishing OMN-95 as
+        written would reverse OMN-291. Decision (#137): re-scope OMN-95, or remove the subtree. At minimum the banner
+        is stale.
+      - Size M. V: prompts HOLDS (ten example calls parsed against the schemas); insights HOLDS with the layer corrected (the OMN-291 decision and its tests forbid the
+        output, not the script schema).
+
+### Split — move, don't change
+
+- [ ] 120. `BaseTool` and tool dispatch (`src/tools/base.ts`, 685 lines; `src/tools/index.ts`):
+
+
+      - `withCorrelation` constructs a new tool on every call, and so a new `OmniAutomation`, `CircuitBreaker`,
+        logger and (for `system`) `DiagnosticOmniAutomation`, and the id never arrives: all four subclass
+        constructors take `(cache)` only, so the clone's `correlationId` is undefined. Tool log lines have never
+        carried the prefix and the metrics field is always empty. `supportsCorrelation` is always true.
+        `BaseTool.execute` already opens a per-call `AsyncLocalStorage`; carry the id there. This is also #59's root
+        cause. **Order matters:** two things rely on the rebuild today. `DiagnosticOmniAutomation.diagnosticLog` is
+        append-only and would grow without bound on a shared instance, and a shared `CircuitBreaker` would start
+        accumulating and logging. Land #59 and #116 first.
+      - `logToolFailure` and `logNormalization` each repeat a mkdir + local-day filename + append block; the record
+        shape they write is declared nowhere, and the reader's type in `src/diagnostics/failure-log.ts` is a hand-kept
+        mirror. Move both writers beside the reader with one shared type. File names and record keys must stay
+        identical: the weekly diagnose job reads them.
+      - `registerTools` is 154 lines, about 20 of them registration; one call is timed three times.
+      - `getVersionInfo` runs `git rev-parse` synchronously on every call; three of four callers, including the HTTP
+        `/health` handler, need only the version string. A second function of the same name in `version-detection.ts`
+        only forwards.
+      - `base.ts` 685 → about 330 with #59's deletions. The shared failure-log record type must keep `errorType` as the key and `schemaDescription` required. Wire: none. Size M. V: HOLDS, with the `withCorrelation` correction (shown by probe) and the ordering constraint.
+
+- [ ] 121. `OmniFocusAnalyzeTool` holds five subsystems that share no private state: v3 analytics runners; the pattern
+       engine (13 detectors, about 760 lines, no instance state at all); the meeting-notes text heuristic (about 425,
+       pure); the meeting-notes database pre-flight (about 380, needs `execJson`); reviews (365, needs `execJson`, cache
+       and `handleErrorV2`; two of its three operations are mutations, and they are why the whole tool is
+       `readOnlyHint: false`). Fix: `pattern-analysis/`, `meeting-notes/`, `reviews.ts`, each taking a small runner. The
+       class falls from 3,851 to about 1,100 lines with no logic change. Tests drive everything through `tool.execute`
+       (115 calls; one private spy, `groupTasksByProject`). Wire: none if moved verbatim. Size L (one move per group).
+       V: HOLDS; the meeting-notes entry method needs the runner too.
+- [ ] 122. `OmniFocusReadTool` holds five entity handlers, advertisement text and cache policy. Tags, folders and
+       perspectives (about 290 lines) and projects (about 320) share nothing with the task module (about 670) beyond 136
+       lines of helpers. Nine copies of the script-error block. Lineage: OMN-309, 310, 311 each fixed the same "silently
+       dropped limit/offset/sort" class one entity at a time. Fix: `read/tasks.ts`, `read/projects.ts`,
+       `read/catalog.ts`, `read/shared.ts`; the class keeps advertisement and a dispatch table. Do #105, #106 and #81
+       first so the moved code is smaller. Size M. V: HOLDS.
+- [ ] 123. `OmniFocusWriteTool`: tag management (about 170 lines), dry-run preview (about 155, pure) and bulk delete
+       need nothing from the class beyond `execJson`, `cache` and `logger`; batch orchestration (about 840) depends on
+       the single-op handlers, not the reverse. Fix after #107–#110: `TagManageHandler`, `BatchExecutor`,
+       `WritePreview`, and the handler table. Two private spies to rewrite first (`executeBatchCreates`,
+       `dispatchTaskOperation`). Size M. V: HOLDS.
+- [ ] 124. Layout:
+
+
+      - Seven of nine `src/diagnostics` files are used only by `scripts/` (about 700 lines compiled into the server's
+        `dist`); `tool-schema-registry.ts` constructs all four tools at import; `linear-filer.ts` is unwired by its
+        own banner. Move the seven to `scripts/lib/diagnostics/`. Over 10 files with tests.
+      - `OmniAutomation.buildScript` is pure `{{key}}` substitution reached through the executor; it is the only
+        reason subclasses use the `omniAutomation` getter (7 callers). Move it to `scripts/shared/`.
+      - Small leftovers of the pre-unified layout: `src/tools/tasks/` (2 files), `src/tools/schemas/` (1),
+        `src/omnifocus/scripts/system/` (1), `src/utils/constants.ts` (one constant, one importer), and `unified` as a
+        directory name when every tool is unified. Fold into #121–#123 rather than a rename PR of its own.
+      - The `diagnose-failures` npm script name must stay: the launchd job outside the repo runs it. Size M. V: HOLDS.
+
+### Tests
+
+- [ ] 125. About 80 hand-run scripts (about 12,000 lines) under `tests/` that nothing runs, about 60 of which cannot
+       run. Vitest's include is the default `*.test.*` / `*.spec.*`, so `tests/integration/test-*`, `tests/manual/**`
+       (43 files), `tests/performance/**`, `tests/v2-integration/**`, the loose `tests/test-*` and
+       `tests/smoke-test-v2.ts` are invisible to every npm script. Most call removed tools (`create_task`, `list_tasks`,
+       `tasks`, `manage_task`) or import deleted modules (`RobustOmniAutomation`, `scripts/export.js`,
+       `UpdateProjectTool`). `typecheck:test` still parses most of them; OMN-176 edited four to get the gate green.
+       `test:performance` matches zero files and passes. Fix: archive per the docs rule; keep
+       `tests/manual/test-extensions.js` if it is still used after OmniFocus upgrades. Size S (one PR, over 10 files).
+       V: coordinator spot-check (vitest config, tool names, file counts). New beyond #53, #54.
+- [ ] 126. Fixtures are written out in full in every test: the largest single source of lines in the four biggest unit
+       files. Task and project row literals of 10–13 lines each (29 and 38 in the analyze test, which has four local row
+       factories, one per `describe`); 103 mutation request literals in the write test (26 of them batch);
+       `script-response-schemas.test.ts` restates a full payload per variant (239 tests, 146 asserting only
+       `success).toBe(false)` against 19 references to `issues`). Fix: `taskRow(overrides)` / `projectRow(overrides)`
+       factories, a `mutation(...)` request builder, base-plus-patch tables for the schema file, and
+       `expectRejectAt(schema, payload, path)` so a reject test says why. About −2,000 to −2,600 lines. Size L (slice
+       per `describe`). V: HOLDS with the literal count corrected.
+- [ ] 127. Fixtures that bypass the contract. Mocks at the `execJson` / `executeJson` seam return shapes the strict
+       schemas reject, which is how #93's dead branches and #80's missing fields stayed green. Fix: build seam fixtures
+       by parsing them through the real response schema, so an impossible fixture fails at setup. Do this before #93.
+       Size M. V: follows from #80, #93.
+- [ ] 128. Repeated per-file harness. 15 cache doubles in at least 7 member shapes; 12 `vi.mock(OmniAutomation)`; 17
+       `execJson` spies; 6 copies of "extract the OmniJS program", with three different regexes; 7 local two-level vm
+       runners beside the shared `omnijs-vm-fixture.ts`; 16 `child_process` mocks; 33 manual `mockRestore()` calls in
+       one file with no `afterEach` (see #104). `tests/unit/helpers/` has 2 files. Fix: `createMockCache()` for the
+       5-member superset (leave the cache-warmer double and the `MockCache` subclass), `makeTool(Ctor, {exec})`, one
+       extraction helper (the `sandbox-guard-omn361` regex is the strictest), one vm runner. About −400 lines; the point
+       is one place to change before the splits. Give tools an injectable executor so tests pass `{exec}` instead of
+       spying a protected method; a module that captured the executor at construction would bypass today's spies. Size M
+       (about 45 files: blast-radius approval). V: HOLDS with counts corrected. Extends #61, #62.
+- [ ] 129. Smaller test items:
+
+
+      - `tests/unit/guards/jxa-newline-escape.test.ts` has guarded nothing since `f143e44e` (2026-01-04): its file
+        list is empty and its one test cannot fail. Delete. V: HOLDS (run).
+      - The write tool's rollback block (`OmniFocusWriteTool.test.ts:1171-1848`) is a family of scenarios: nine tests
+        restate the same spy, create mock and request. Three (`:1523,1684,1807`) have identical setup and merge
+        without losing an assertion. A `runAtomicBatch({ops, rollback})` builder takes about 680 lines to 300.
+        `batch-create-project-field.test.ts` is a true `it.each` table (302 → about 70).
+      - Six root-level "phase" and "fix verification" files (`ast-phase3-builders`, `ast-phase4-recurring`,
+        `tag-operations`, `tag-conversion`, `task-search-limit`, `performance-optimizations`) mostly repeat guards
+        that live elsewhere. **Move first:** the only pins for `includeStats` builder text are in two of them
+        (`performance-optimizations.test.ts:30-58`, `ast-phase3-builders.test.ts:258-261`).
+      - `OmniFocusAnalyzeTool.test.ts:1686` asserts both scoped reads are emitted but not the negative its title
+        promises (no whole-database read). Strengthen it.
+      - Ten `omn-*.test.ts` files (1,667 lines) rebuild the main file's harness; `buildFilteredProjectsScript` is
+        tested in 12 files. Keep the ticket names as `describe` titles (the main files already do this 119 times) and
+        move the blocks beside their seam, with #122.
+      - `isCurrentRunName` / `isCurrentRunTagName` (#55) are also used by the OMN-84 acceptance tests
+        (`run-id.test.ts:171-195`); edit those, don't only delete lines 136–160.
+      - Size M. V: HOLDS with corrections folded in. Extends #55, #69. No test is skipped anywhere in `tests/unit`.
+
+- [ ] 130. The integration suite has six ways to start a server and send requests. Three files in `tools/unified/`
+       (`end-to-end`, `field-roundtrip`, `review-interval-round-trip`) hand-roll `sendRequest`, resolving on the first
+       `result` line without matching ids (the bug OMN-146/181 fixed for their neighbours); they get the sandbox guard
+       only by inheriting an environment variable, and no cleanup can reap their servers. `HTTPTestClient` inherits the
+       guard the same way and re-implements fixture creation with pre-OMN-84 naming. The one-server-per-run design
+       covers 17 of 31 files. Also: every fixture gets three tags nothing queries; `fullCleanup` makes seven osascript
+       round trips, three of them whole-database passes, and five files force full mode mid-run; the setup log says "No
+       orphaned test data found" after deleting orphans (the sum omits two counters); the two lifecycle modules are
+       47–50% comments, most narrating review rounds. Fix: move the three raw files onto `UnifiedTestServer.start()`
+       (about −150 lines); one fixture-name helper; measure before merging the sweeps into one script. Extends #55. Size
+       M. V: coordinator spot-check only.
+
+### Tooling
+
+- [ ] 131. The dev-loop, benchmark and real-LLM tooling points at removed tools and files. `test:dev`
+       (`scripts/test-quick.sh`, which runs the whole integration suite and needs Ollama), `test:comprehensive`,
+       `benchmark`, `scripts/run-diagnostics.sh`, `scripts/diagnose-benchmark-environment.ts` all call pre-unified tool
+       names. `scripts/measure-actual-script-sizes.js` measures seven helper functions and six scripts that no longer
+       exist; `docs/dev/SCRIPT_SIZE_LIMITS.md`, which CLAUDE.md cites as the live measurement, relies on it.
+       `setup-real-llm` pulls sub-4B models while the test it prepares says sub-7B models cannot produce the envelopes.
+       Fix: delete five scripts and their npm entries; delete or port the benchmark with a `success` check (decision);
+       correct the CLAUDE.md pointer. About −1,200 to −1,500 lines. Overlaps [OMN-276] (in progress: fix the vocabulary;
+       this item says most of it should go instead). Size M. V: coordinator spot-check (tool names, missing helpers, no
+       `success` check).
+- [ ] 132. CI and the gate list. CI's second job repeats install and build, then runs the unit tests and three steps
+       that cannot fail (#92), keeps an `if: false` placeholder job and guards on a branch that no longer exists. No
+       non-unit test runs in CI. The pre-merge gate is written out four times (`ci.yml`, `scripts/ci-local.sh`,
+       `.husky/pre-push`, `package.json` `test:pre-push`) plus CLAUDE.md's prose; OMN-307 had to add `typecheck:test` to
+       three of them separately. Fix: one job; one `gate` npm script the hook and `ci-local.sh` call. `ci.yml` 202 →
+       about 70 lines. Keep the job name "Quick Validation" (a ruleset may pin it); whether unit tests join the required
+       check is a decision. Size S. V: coordinator spot-check.
+- [ ] 133. Configuration and scripts nothing uses:
+
+
+      - 43 npm scripts: 3 aliases (`test:quick` ≡ `test:unit`, `test:all` ≡ `test`; `lint:strict` is deliberate), 6
+        with no invoker (`test:pre-commit`, `test:pre-push`, `test:ci`, `test:quick:safe`, …), 4 whose target is broken
+        or empty (#131, `test:performance`).
+      - `vitest.config.ts`: the ignored `env` and `thresholds.global` blocks (#92), three coverage excludes for files
+        that are gone, an unread `TEST_UNIT_ONLY`. Turning the thresholds on would make `test:coverage` gate at
+        75/80/85: decide first.
+      - `.eslintrc.json` (92 lines; ESLint 9 reads only `eslint.config.js`), the `chai` devDependency (no importer),
+        `tests/scenarios/all-features.json` (no reader), `tests/README.md`'s `npm run test:features`.
+      - `scripts/list-prompts.ts` regex-parses prompt source instead of importing the registry; its class-to-file map
+        already lacks `GuidedReviewPrompt`.
+      - `scripts/ops/` has three wrapper/installer pairs (1,338 lines) with copied PATH probes, watchdogs and plist
+        substitution; `scripts/kmm/lib.sh` already shows the shared-library shape. Covered by [OMN-319] and [OMN-285];
+        retire the integration stopgap ([OMN-303], 787 lines) first so the library is sized for two callers.
+      - Size S each. V: coordinator spot-check.
+
+### Docs
+
+- [ ] 134. Two entry points are wrong, not merely stale.
+
+
+      - `docs/README.md`: 14 of its 20 links are dead, and its "Key Learnings" say "We use JXA, not OmniJS" and
+        "whose() is the key to performance", the opposite of this project's rules. Delete it or reduce it to a pointer
+        to `DOCS_MAP.md`.
+      - `AGENTS.md`: names `npm run cleanup:test-data` (it is `test:cleanup`); says `npm test` runs the unit tests (it
+        also runs the integration suite); shows `process.stdin.on('end', () => process.exit(0))`, the pattern
+        CLAUDE.md's MCP Lifecycle section replaces. Make it a short pointer to CLAUDE.md.
+      - `docs/DOCS_MAP.md`: 4 dead links of 117; 17 docs under `docs/` are not listed.
+      - Size S. V: measured by the coordinator.
+
+- [ ] 135. About 33,000 lines of `docs/` are plans and specs for work that has shipped: `docs/superpowers/plans` (29
+       files, 21,390 lines), `docs/superpowers/specs` (29 files, 5,304), `docs/plans` (15 files, 6,426). Code comments
+       cite some as decision records. Of 29 citations from `src`/`tests`/`scripts` into these directories, 5 resolve
+       (`docs/superpowers/specs/2026-07-02-kmm-test-ground-design.md`) and 24 point at five plans that earlier archive
+       passes **already removed**: `2025-11-24-ast-filter-contracts-design.md` (10 citations, removed 2025-11-25),
+       `2025-12-11-test-sandbox-design.md` (7), `2025-11-25-phase3-ast-extension-design.md` (3),
+       `2025-11-24-querycompiler-taskfilter-integration.md` (2) and `snug-foraging-sloth.md` (2). (Corrected 2026-11-30:
+       the first draft of this item said the ast-filter plan still existed and counted 12 dangling.) Fix: archive
+       completed plans per the docs rule, keep the cited spec, and fix or drop the 24 dangling citations. `lint:strict`
+       exists only so these historical plans still run. This continues the 2025-12-23 consolidation analysis, which sent
+       completed plans to the archive repository and kept active ones in-tree; the 58 `superpowers` files arrived after
+       it and were never swept. (Corrected 2026-11-30: the first draft called this a reversal of that analysis.)
+       Decision (#137). Size S. V: measured by the coordinator.
+- [ ] 136. Dated analyses kept as if current: 14 files at `docs/` top level last touched 2025-12-17 (benchmark,
+       profiling and cache-warming analyses, 3,900 lines); `docs/IMPROVEMENT_ROADMAP.md` (1,341 lines, self-labelled
+       historical); two `SKIPPED_TESTS.md` (the one under `docs/dev/` describes "47 files, 646 tests"); three
+       architecture documents (`ARCHITECTURE.md`, `docs/dev/ARCHITECTURE.md`, `docs/dev/AST_ARCHITECTURE.md`) plus
+       `FILTER_PIPELINE.md`, which still names the deleted `QueryTasksTool`. Root `ARCHITECTURE.md` says the export
+       query type exists (OMN-193 removed it) and gives test counts from an earlier era. Fix: archive the dated ones;
+       one architecture document. Dated session logs stay untouched (the OMN-69 decision). Size S. V: measured by the
+       coordinator.
+
+### Decisions owed
+
+#137 collects every place where the simpler shape changes something a client can see, or needs the owner's call. None
+should be bundled into a cleanup PR.
+
+- [x] 137. Decisions a–p, in the table below. Each names the item it gates. **All sixteen decided by Kip on 2026-11-30;
+       the Decided column is the record.** Where a decision changes an item's own text (for example #93's "Keep
+       `name || 'Unknown'`", now removed by p; #119's parked insights, now removed by i), the Decided column wins. The
+       walk also added #138 and corrected #135.
+
+| #   | Decision                                                                                                                                                                                                                                            | From       | Decided                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a   | Should `error.details.script` (the full generated script) go to the client on a script failure?                                                                                                                                                     | #81        | **Drop `script` from `error.details`, keep `stderr`** (Kip, 2026-11-30). Lands with the #81 fix; changelog entry.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| b   | Surface duplicate-project-name warnings in the response, or delete the code?                                                                                                                                                                        | #88        | **Surface them**: `warnings` plus the matching projects, omitted when empty, same shape as the write tool; also on the countOnly path (Kip, 2026-11-30).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| c   | Apply one error classifier to returned script errors (specific codes on the wire), or delete all three?                                                                                                                                             | #94        | **One shared helper for read, write and analyze**: a returned script failure goes through the existing taxonomy; a recognized cause gets its specific code and recovery text, anything else keeps today's code. Delete the three analyze classifiers. BREAKING for recognized failures; land with [OMN-395] under one changelog entry (Kip, 2026-11-30).                                                                                                                                                                                                                                                                                                                                                |
+| d   | Drop response metadata that describes knobs nobody can set: `include_weekends` (the velocity script has no weekend logic) and overdue's `include_completed` / `group_by`; also `method: 'ast'` and the `'tags'` tool name in `tag_manage` envelopes | #95, #96   | **All nine approved**: drop `include_weekends`, overdue `group_by` and `include_completed`, `input_params.updateNextReviewDate`, `include_project_stats` / `include_tag_stats`, `include_raw_data`, and `method: 'ast'`; label `tag_manage` responses `'omnifocus_write'`; reword the access-denied message without the URL-scheme clause. Bump the affected cache-key versions. One BREAKING "metadata honesty" change per tool with a changelog entry; fix #66's legacy operation names in the same pass (Kip, 2026-11-30).                                                                                                                                                                           |
+| e   | Sanitizer removal: accept the changed `changes` echo and "No valid updates" behavior, or keep a small normalizer?                                                                                                                                   | #107       | **Delete the sanitizer, keep the wire identical**: shared date conversion plus a small typed function that builds today's `changes` echo and `fields_updated` (clear flags shown as `field: null`) and decides "No valid updates provided" explicitly; the builder receives the typed changes. Only visible change is the #82 `has_date_changes` fix (Kip, 2026-11-30). Whether a task update should echo at all is left for a later pass.                                                                                                                                                                                                                                                              |
+| f   | Count path: accept edge-case count changes when it reuses the row template; keep or drop `filters_applied`                                                                                                                                          | #105       | **Count by running the list script; keep `filters_applied` and `filter_description`**; drop the `optimization` label and the scan-limit `warning`. A task whose filter check throws now fails the count loudly, as a list already does. Measured live 2026-11-30 (one sample each): count ≈ 8 s, one-row list ≈ 8–9 s, totals agree (2,976 and 107), so the separate script buys no time. Correct CLAUDE.md's "33x faster" line in the same change (Kip, 2026-11-30).                                                                                                                                                                                                                                   |
+| g   | Batch pre-flight guard: is reject-before-any-create wanted? Repeating tasks on the fast path (needs live verify)                                                                                                                                    | #110       | **(g1) Keep the batch pre-flight guard**, make its rule match the per-route guard (an in-batch child inherits its parent's container), and document reject-before-any-create as its reason. **(g2) Let repeating tasks take the one-script path**, gated on a live sandbox check that the rule persists on read-back; whole-script failure then marks every item failed. Retiring the per-item path is not part of this (Kip, 2026-11-30).                                                                                                                                                                                                                                                              |
+| h   | Which `flagged asc` ordering is right; should task rows always carry `id`; should today mode's default response carry its injected fields                                                                                                           | #87        | **(h1) `flagged asc` is unflagged-first everywhere**; change the `smart_suggest` page sort to match. **(h2) Task rows always carry `id`**, as project rows do; update the description. **(h3) Make `reason` and `daysOverdue` real today-mode fields** (documented, requestable), strip `modified` from the default response; a small feature with its own ticket and matrix walk, not part of a cleanup PR (Kip, 2026-11-30).                                                                                                                                                                                                                                                                          |
+| i   | Parked insights (OMN-95): re-scope against OMN-291, or remove about 1,050 lines                                                                                                                                                                     | #119       | **Remove it and cancel OMN-95**: delete `src/contracts/ast/insights/`, the helpers only it uses in `analytics-types.ts`, and its unit test (about 1,050 lines). The July evidence-not-verdicts rule and [OMN-291] rule out what OMN-95 would build; this supersedes the 2026-07-06 "do not delete" call. OMN-95 canceled in Linear 2026-11-30 with the reason; the code stays in history at `addd9bb` (Kip, 2026-11-30).                                                                                                                                                                                                                                                                                |
+| j   | Recurrence inference: which keyword list survives, and do the game-specific heuristics stay?                                                                                                                                                        | #114       | **Read `FREQ=MINUTELY`, then delete all name and project guessing** from both recurring scripts; one shared rule reader; an unparseable rule reports unknown with its raw rule string; drop `_inferenceSource`. Kip's reason: the keyword and game rules were personal to his database and not neutral enough to apply to other users. Live 2026-11-30: of 62 repeating tasks, 60 parse from the rule; the other 2 are minutes-based, where the name lists matched nothing and the game guess reported "every 4 hours" for a daily rule. Fixes #86 by removal. Changelog entry and live check (Kip, 2026-11-30).                                                                                        |
+| k   | `deadline_health` bunching (drop in favor of `due_date_bunching`?); `wip_limits` counts from the scan                                                                                                                                               | #114       | **(k1) Remove bunching from `deadline_health`** (`bunched_dates` and its "5+ tasks" sentence); `due_date_bunching` is the one answer. Live 2026-11-30 the two reported 5 days and 1 day from the same scan. **(k2) `wip_limits` uses the scan's per-project available count and the real `sequential` value**; delete the TypeScript recount (fixes #29's fabricated `sequential: false`). The recount reads the capped row list (cap 3,000; live 2,976). The two counts could not be compared from the wire, so the change carries a live before-and-after comparison (Kip, 2026-11-30).                                                                                                               |
+| l   | Move the two review mutations to `omnifocus_write` so analyze can be `readOnlyHint: true`? (reopens OMN-284)                                                                                                                                        | #121       | **Move `mark_reviewed` and `set_schedule` to `omnifocus_write`, as its own BREAKING ticket** outside the cleanup, sequenced with the guided-review work; `omnifocus_analyze` then advertises `readOnlyHint: true` and the OMN-284 annotation test is updated to match. Full contract-matrix walk with live verify; skill, guided-review prompt and both descriptions change in the same slice; settle #138's single interval shape there. #121 still moves the review code verbatim first and changes no behavior (Kip, 2026-11-30, accepting the break).                                                                                                                                               |
+| m   | Benchmark: delete, or port with a success check? Coverage thresholds: enforce or delete?                                                                                                                                                            | #131, #133 | **(m1) Delete the benchmark**: `scripts/benchmark-performance.ts`, its npm entry and the four documents that describe it. All nine calls use removed tool names and nothing checks `success`; broken since the unified API with nobody noticing. Performance evidence stays the integration timing baseline plus a one-off measured query when a claim matters. **(m2) Delete the coverage threshold block**, keep `test:coverage` as a manual report. Measured 2026-11-30: lines 88.6%, statements 88.6%, functions 91.2%, branches 87.1% (stated 85/85/80/75, never enforced; nothing runs coverage). Not gated because a coverage gate rewards the mock-shaped tests #127 removes (Kip, 2026-11-30). |
+| n   | Archive shipped plans and specs?                                                                                                                                                                                                                    | #135       | **Archive the plans, keep the specs**: move `docs/superpowers/plans` and the completed files in `docs/plans` to the archive (about 27,000 lines); keep the 29 specs in-tree as decision records. Check each ticket is Done before its plan moves. Fix the 24 dangling code citations in the same change, by stating the decision at the site or dropping the line. The push to the archive repository happens at implementation, on Kip's go-ahead (Kip, 2026-11-30).                                                                                                                                                                                                                                   |
+| o   | `linear-filer.ts`: wire it or park it. `safe-io.ts` "spec §3.6" types: still wanted?                                                                                                                                                                | #124, #96  | **(o1) Remove `linear-filer.ts`**, its test and the `--create-issues` flag; it cannot be wired as designed (the filer needs the Linear tool, which exists only inside a Claude session, and the design forbids an API key). Its guard rules (drift only, cap check, per-run limit, duplicate check, label) go into the diagnosis runbook as instructions for the session that files. Supersedes the OMN-282 keep. **(o2) Delete the `JxaEnvelopeSchema` and envelope types** from `safe-io.ts`; the reuse the OMN-139 spec kept them for never happened and nothing imports them. Keep `safeStringify`, moved beside its one user (Kip, 2026-11-30).                                                    |
+| p   | `name: ''` on task update returns `'Unknown'`: intended?                                                                                                                                                                                            | #93        | **Reject an empty name on update** (`.min(1)`, as create already does) for tasks and projects, single and batch. The `name                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |     | 'Unknown'`fallback then cannot be reached and goes with the rest of #93. BREAKING only for a caller that sends`name: ''`; changelog entry. What OmniFocus does with an empty name was not live-checked (Kip, 2026-11-30). |
+
+### Looks overwrought but is load-bearing — leave it
+
+Each was examined and should stay. Listed so the next audit does not re-litigate them.
+
+- `MUTATION_DEFS` + `dispatchMutation`, the validator's relational rules, and the `_exhaustive: Record<keyof T, true>`
+  guards: the registry is what makes the sandbox guard impossible to skip; the guards are the only compile-time check
+  that a new contract field is lowered.
+- The two-step launcher (`wrapInLauncher` around one `JSON.stringify`'d program): the structural fix for the
+  backtick-injection class.
+- `WriteSchema`'s long `superRefine`; rollback and orphan reporting in the batch create phase; `bulkDeleteEnvelope`.
+- Per-op strict v3 schemas; `detectKnownErrorShape` and `SCRIPT_ERROR_CONTEXT` (wire vocabulary the clustering pipeline
+  reads); `normalize-input.ts`.
+- `smart_suggest`'s two-phase screen-then-fetch; the projects list's fixed-superset projection with post-hoc narrowing
+  (fix the list in #80, not the mechanism); the predicate-filter versus description-filter split; the `inbox` collection
+  as a separate source; `PROJECT_KEY_DISPOSITION`; projects' AND-merge in input space; validator contradiction
+  detection.
+- `osascript-queue.ts` `runSerialized`; `pending-operations.ts`; the stdio shutdown guard's branches; `startupGate`;
+  `redactArgs`; `failure-log-gate.ts`; `build-info.ts` memoization; `parsePromptBool` being stricter than
+  `coerceBoolean`.
+- `REACTIVATION_SIGNALS`; the lazy `getTasksByProject` memo; `KNOWN_PATTERNS` as an export; per-scope dedupe reads in
+  the meeting-notes pre-flight; the separate single and batch `mark_reviewed` envelopes; `TASK_COUNTS_BY_PROJECT_PASS`
+  and its fail-closed comment.
+- In tests: `architecture/byidentifier-enforcement` and `schema-impl-parity`; `omnijs-vm-fixture.ts`; `fake-child.ts`;
+  the reset seams (`clearSandboxCache` and friends); `tests/unit/integration-helpers/`; `kmm-scripts.test.ts`; validator
+  accept cases; the ESM-namespace spies on the mutation builder.
+- In tooling: the shared-server PID-file reap and the integration run lock; the two sanctioned test clients over one
+  transport; the module-isolation probes; the Stryker configuration; `tsconfig.test.json`; `scripts/kmm/*` (parked with
+  OMN-280); `eslint-rules/index.js` and `scripts/stamp-build-info.js` being `.js`; the top-level `prompts/` directory
+  (current).
+- The HTTP transport as a whole (about 1,080 lines): the KMM test-ground server and the Windows setup guide use it.
+
+### Could not determine
+
+- Whether any client reads the metadata in #137(d), the duplicated `list_for_review` keys, or the non-spec `meta` field
+  in `tools/list`. A transcript or failure-log search would settle it.
+- Whether the fast batch path produces identical OmniFocus state for repeating tasks (#110), and whether `wip_limits`
+  counts change on the live database (#114). Both need a live `/verify`.
+- Whether the count script's per-task `catch` has ever undercounted, or `maxScan` ever bound (#105).
+- Which CI checks are required on `main`: the classic branch-protection API reports none, so any requirement comes from
+  a ruleset that was not read (#132).
+- When `test:real-llm`, `test:llm-simulation`, `conformance` and `baseline:*` last ran with their flags set.
+- The wall-clock cost of `fullCleanup`'s seven round trips against one script (#130).
+- Whether `detectDuplicates`' cost is settled by [OMN-385]; not re-examined here.
+
+### Blast radius and a suggested order
+
+Almost every item above touches more than 10 files once tests are counted, and the set as a whole touches most of `src`.
+**Kip approved the blast radius on 2026-11-30.** The plan (tracks, slices, dependencies, the queued tickets each slice
+waits for, and the first slice written out in full) is the vault note
+`Technical/OmniFocus MCP Simplification Plan 2026-11-30.md`. No tickets are filed yet. The order below is the plan's
+starting point, chosen so each step makes the next one smaller and safer:
+
+1. **Wrong today** (#80–#92). Small, independent, user-visible. #80 first.
+2. **Make the tests honest and movable** (#127, #128, then #125). Contract-true fixtures expose what is dead; an
+   injectable executor and shared harness make the splits mechanical; archiving the unrunnable scripts takes 12,000
+   lines out of every later grep and typecheck.
+3. **Delete** (#93–#99), one slice per tool. `ts-prune` becomes readable once the barrels go.
+4. **Collapse** (#105–#119), one rule at a time, each behind its existing text and vm tests, each with a live `/verify`
+   where a script changes.
+5. **Split** (#120–#124), last, when the classes are already smaller.
+6. **Tooling and docs** (#131–#136) any time; they touch no product code.
+
+The decisions in #137 gate individual steps, not the order.
