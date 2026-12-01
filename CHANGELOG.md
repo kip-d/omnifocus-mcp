@@ -356,6 +356,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   `outputDirectory` is set, the export is written to `tasks.<format>` and the implicit cap rises to 5000;
   `includeCompleted: false` now actually excludes completed tasks. Response-path exports emit `summary.truncated: true`
   when the cap fires so callers can detect partial datasets.
+- `omnifocus_read` projects **list** queries now return `completionDate`, `folderId` and `defaultSingletonActionHolder`
+  when requested. They were advertised and accepted but never emitted on the list path; a by-id lookup returned them
+  (AUDIT #80, OMN-403).
 
 ### Improved
 

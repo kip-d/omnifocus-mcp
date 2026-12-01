@@ -232,7 +232,7 @@ export const TaskFieldEnum = z.enum(TASK_FIELDS, {
   errorMap: makeFieldErrorMap('task', TASK_FIELDS, PROJECT_FIELDS),
 });
 
-// Project field enum — matches fields in buildProjectFieldProjections (script-builder.ts:778-824)
+// Project field enum — built from PROJECT_FIELD_NAMES, the one list the script builder owns and emits (AUDIT #80).
 // Exported for parity tests in tests/unit/architecture/schema-impl-parity.test.ts (OMN-47).
 export const ProjectFieldEnum = z.enum(PROJECT_FIELDS, {
   errorMap: makeFieldErrorMap('project', PROJECT_FIELDS, TASK_FIELDS),
