@@ -203,26 +203,8 @@ const TASK_FIELDS = [
   'sequential', // OMN-207: action-group ordering — settable (OMN-198/206) and now readable on the task side
 ] as const;
 
-const PROJECT_FIELDS = [
-  'id',
-  'name',
-  'status',
-  'flagged',
-  'note',
-  'dueDate',
-  'deferDate',
-  'completionDate', // OMN-81: was completedDate (stale name, no OmniJS Project property of that name → silent total failure); aligned with OmniJS Project.completionDate + filterFields.completionDate + task side
-  'folder',
-  'folderPath',
-  'folderId',
-  'sequential',
-  'lastReviewDate',
-  'nextReviewDate',
-  'reviewInterval', // OMN-60: readable review interval { unit, steps }
-  'defaultSingletonActionHolder',
-  'tags', // OMN-62: settable via CreateDataSchema, now readable
-  'plannedDate', // OMN-62: OF 4.7+ planned date, settable via CreateDataSchema, now readable
-] as const;
+// AUDIT #80: one list, owned by the script builder that has to emit each field.
+const PROJECT_FIELDS = PROJECT_FIELD_NAMES;
 
 const makeFieldErrorMap = (
   kind: 'task' | 'project',
@@ -378,7 +360,7 @@ const FolderQuerySchema = BaseQuerySchema.merge(
 // Project object — imported from the builder (derived from its value-expr
 // Record), so schema acceptance and script lowering cannot drift apart.
 // Task-only fields (added/modified/estimatedMinutes) reject with guidance.
-import { PROJECT_SORT_FIELDS } from '../../../contracts/ast/script-builder.js';
+import { PROJECT_FIELD_NAMES, PROJECT_SORT_FIELDS } from '../../../contracts/ast/script-builder.js';
 
 // Discriminated union on query.type
 const QuerySchema = z.discriminatedUnion('type', [

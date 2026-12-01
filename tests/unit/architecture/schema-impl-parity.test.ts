@@ -168,6 +168,19 @@ describe('Parity: ProjectFieldEnum ↔ generateProjectFieldProjection (OMN-47 au
   }
 });
 
+// AUDIT #80: the projects LIST handler never passes `fields` to the builder. It
+// emits the builder's default set and narrows afterwards with
+// projectFieldsOnResult, which can only remove keys. So every advertised field
+// must be in the DEFAULT projection, not only reachable through `fields`.
+describe('Parity: ProjectFieldEnum ↔ default list projection (AUDIT #80)', () => {
+  const defaultScript = buildFilteredProjectsScript({}, { performanceMode: 'lite' }).script;
+  for (const field of ProjectFieldEnum.options) {
+    it(`emits "${field}" when the caller passes no fields`, () => {
+      expect(defaultScript).toMatch(new RegExp(`\\b${field}\\s*:`));
+    });
+  }
+});
+
 // =============================================================================
 // SortFieldEnum ↔ TASK_SORT_VALUE_EXPRS (OMN-47 audit; OMN-335 D2 update)
 // =============================================================================

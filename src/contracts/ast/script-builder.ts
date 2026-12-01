@@ -208,7 +208,7 @@ export const MINIMAL_PROJECT_FIELDS = ['id', 'name', 'status', 'flagged', 'dueDa
  * Heavier project fields gated behind details=true.
  *
  * Deliberately excludes OMN-62's `tags`/`plannedDate` (and OMN-60's
- * `reviewInterval`): those are emitted by the script via DEFAULT_PROJECT_FIELDS
+ * `reviewInterval`): those are emitted by the script via PROJECT_FIELD_NAMES
  * but surface ONLY when explicitly requested via `fields`, never on a bare
  * `details:true` — keeps the detailed response token-cheap and shape-stable.
  */
@@ -1294,9 +1294,21 @@ const PROJECT_SORT_VALUE_EXPRS: Record<ProjectSortField, string> = {
 export const PROJECT_SORT_FIELDS: ReadonlySet<string> = new Set(Object.keys(PROJECT_SORT_VALUE_EXPRS));
 
 /**
- * Default fields to include in project response
+ * Every project field the read tool advertises, in advertised order. This is
+ * the single list: `read-schema.ts` builds `ProjectFieldEnum` from it, and the
+ * list script emits all of it when the caller passes no `fields`. The list
+ * handler never passes `fields`; it narrows the rows afterwards with
+ * `projectFieldsOnResult`, which can only remove keys.
+ *
+ * AUDIT #80: this was a second, hand-kept default list that lacked
+ * `completionDate`, `folderId` and `defaultSingletonActionHolder`, so a list
+ * query could never return them although the schema accepted them.
+ *
+ * Adding a field: add it here AND add its `case` to
+ * `generateProjectFieldProjection`. `schema-impl-parity.test.ts` fails if the
+ * case is missing.
  */
-const DEFAULT_PROJECT_FIELDS = [
+export const PROJECT_FIELD_NAMES = [
   'id',
   'name',
   'status',
@@ -1304,21 +1316,24 @@ const DEFAULT_PROJECT_FIELDS = [
   'note',
   'dueDate',
   'deferDate',
+  'completionDate', // OMN-81: canonical OmniJS name (was completedDate, which does not exist)
   'folder',
   'folderPath',
+  'folderId',
   'sequential',
   'lastReviewDate',
   'nextReviewDate',
-  'reviewInterval', // OMN-60: emitted by the script so it can be projected when requested
-  'tags', // OMN-62: emitted by the script so it can be projected when requested
-  'plannedDate', // OMN-62: emitted by the script so it can be projected when requested
-];
+  'reviewInterval', // OMN-60: { unit, steps }
+  'defaultSingletonActionHolder',
+  'tags', // OMN-62
+  'plannedDate', // OMN-62: OF 4.7+
+] as const;
 
 /**
  * Generate the field projection code for a project object
  */
 function generateProjectFieldProjection(fields: string[], context?: { noteTruncateLength?: number }): string {
-  const fieldList = fields.length > 0 ? fields : DEFAULT_PROJECT_FIELDS;
+  const fieldList: readonly string[] = fields.length > 0 ? fields : PROJECT_FIELD_NAMES;
   const noteTruncateLength = context?.noteTruncateLength;
   const projections: string[] = [];
 
