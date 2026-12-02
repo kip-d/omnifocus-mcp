@@ -1000,18 +1000,20 @@ restructure, and a fix is cheaper before the move.
       `createAnalyticsResponseV2` duck-types `data.stats.totalTasks`; productivity nests it under `stats.overview`, and
       workflow matches nothing (`src/utils/response-format.ts:540-570`). Fix: each op passes the count (extends
       [OMN-393]). Wire. Size S. V: HOLDS (read, not run).
-- [ ] 90. The error taxonomy's internal-error branch invents a support contact at a third party's domain:
+- [x] 90. [OMN-409] The error taxonomy's internal-error branch invents a support contact at a third party's domain:
       `support@omnifocus.com` and `https://docs.omnifocus.com/…` (`src/utils/error-taxonomy.ts:329-330`;
       `src/utils/error-recovery.ts:58`; `src/tools/base.ts:421`, inside `createEnhancedErrorResponse`, which has no
       caller). No reader copies those fields to the wire today; one writes `related_documentation` to an error log line
       (`base.ts:601`). Remove them now, ahead of #94. Size S. V: HOLDS (probe: the internal-error branch sets both).
+      Fixed in #321: the invented values are removed from all three sites and a guard test fails if `src/` mentions
+      `omnifocus.com`.
 - [ ] 91. Three stale statements a user or operator can see:
       - The startup banner logs "OmniFocus MCP v3.0.0" (`src/tools/index.ts:43-45`); `package.json` is a major version
         ahead.
       - The invalid-date backstop in `localToUTC` says a date-only input "becomes midnight"; the defaults are 08:00,
         12:00 and 17:00. Building the message can run `execSync('systemsetup -gettimezone')`
         (`src/utils/timezone.ts:12-77,191-249`). Not on the wire today: the schema's calendar check rejects every input
-        that would reach it.
+        that would reach it. The midnight sentence was corrected in #321 (OMN-409); the `execSync` remains.
       - `DiagnosticOmniAutomation` caps scripts at a hardcoded 100,000 with the comment "Same as parent class"; the
         parent's cap is about 392 KB (`src/omnifocus/DiagnosticOmniAutomation.ts:35-36`).
       - Fix with #96, #120, #116. Size S. V: banner and cap HOLD; the date message corrected as above (the reader

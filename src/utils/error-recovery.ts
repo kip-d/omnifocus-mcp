@@ -55,7 +55,6 @@ export function classifyErrorWithContext(error: unknown, operation: string): Enh
       'Grant OmniFocus automation permissions in System Settings',
       'Restart OmniFocus after granting permissions',
     ];
-    context.related_documentation = ['https://docs.omnifocus.com/automation-permissions'];
   }
 
   // Timeout errors

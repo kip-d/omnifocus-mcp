@@ -418,7 +418,6 @@ export abstract class BaseTool<TSchema extends z.ZodType = z.ZodType, TResponse 
         'Restart OmniFocus after granting permissions',
         'Ensure OmniFocus is not blocked by macOS privacy settings',
       ];
-      enhancedError.related_documentation = ['https://docs.omnifocus.com/automation-permissions'];
     }
 
     // Timeout errors
