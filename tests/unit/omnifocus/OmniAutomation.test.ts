@@ -354,13 +354,12 @@ describe('OmniAutomation', () => {
   });
 
   describe('error handling', () => {
-    it('should create OmniAutomationError with script and stderr', () => {
-      const error = new OmniAutomationError('Test error', { script: 'test script', stderr: 'stderr output' });
+    it('should create OmniAutomationError with stderr', () => {
+      const error = new OmniAutomationError('Test error', { stderr: 'stderr output' });
 
       expect(error).toBeInstanceOf(Error);
       expect(error.name).toBe('OmniAutomationError');
       expect(error.message).toBe('Test error');
-      expect(error.details?.script).toBe('test script');
       expect(error.details?.stderr).toBe('stderr output');
     });
 
@@ -380,6 +379,51 @@ describe('OmniAutomation', () => {
       mockProcess.emit('close', 143); // SIGTERM exit code
 
       await expect(executePromise).rejects.toThrow('Script execution failed with code 143');
+    });
+
+    // OMN-404 (decision a): the generated script never rides on error details, on any
+    // of the three rejection paths. Details reach the client; the script is internal.
+    describe('error details never carry the generated script (OMN-404)', () => {
+      const SCRIPT = 'SECRET_SCRIPT_BODY_MARKER';
+      const rejectionDetails = async (drive: () => void): Promise<Record<string, unknown>> => {
+        const p = omniAutomation.execute(SCRIPT);
+        const captured = p.then(
+          () => {
+            throw new Error('expected rejection');
+          },
+          (e: OmniAutomationError) => e,
+        );
+        await new Promise((resolve) => setImmediate(resolve));
+        drive();
+        const err = await captured;
+        return (err.details ?? {}) as Record<string, unknown>;
+      };
+
+      it('non-zero exit: stderr and code kept, no script', async () => {
+        const details = await rejectionDetails(() => {
+          mockProcess.stderr.emit('data', 'boom');
+          mockProcess.emit('close', 1, null);
+        });
+        expect(details.stderr).toBe('boom');
+        expect(details.code).toBe(1);
+        expect('script' in details).toBe(false);
+        expect(JSON.stringify(details)).not.toContain(SCRIPT);
+      });
+
+      it('spawn error: stderr kept, no script', async () => {
+        const details = await rejectionDetails(() => mockProcess.emit('error', new Error('spawn ENOENT')));
+        expect(details.stderr).toBe('spawn ENOENT');
+        expect('script' in details).toBe(false);
+      });
+
+      it('malformed JSON output: raw output in stderr, no script', async () => {
+        const details = await rejectionDetails(() => {
+          mockProcess.stdout.emit('data', '{not json');
+          mockProcess.emit('close', 0, null);
+        });
+        expect('script' in details).toBe(false);
+        expect(JSON.stringify(details)).not.toContain(SCRIPT);
+      });
     });
   });
 
@@ -511,7 +555,7 @@ describe('OmniAutomation', () => {
     it('returns EXECUTION_ERROR context when execute() throws OmniAutomationError (kill-test for OMN-159 rename)', async () => {
       // Override execute to throw an OmniAutomationError — tests the catch branch of executeJson
       vi.spyOn(omniAutomation, 'execute').mockRejectedValue(
-        new OmniAutomationError('osascript failed', { script: 'test', stderr: 'err output' }),
+        new OmniAutomationError('osascript failed', { stderr: 'err output' }),
       );
 
       const result = await omniAutomation.executeJson('test script', tasksSchema);

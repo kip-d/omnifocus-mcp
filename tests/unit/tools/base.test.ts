@@ -566,7 +566,8 @@ describe('BaseTool', () => {
         await tool.execute({ errorType: 'omni', shouldThrow: true });
       } catch (error) {
         expect(error).toBeInstanceOf(McpError);
-        expect(((error as McpError).data as McpErrorData)?.script).toBe('script');
+        // OMN-404 (decision a): the script never rides on error data; stderr does.
+        expect('script' in ((error as McpError).data as object)).toBe(false);
         expect(((error as McpError).data as McpErrorData)?.stderr).toBe('stderr');
       }
     });

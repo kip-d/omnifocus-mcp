@@ -950,13 +950,16 @@ restructure, and a fix is cheaper before the move.
       **confirmed live** on prod `5c2707c2` (completed projects, three fields requested, rows returned `id` and `name`
       only). Fixed in #320: the builder exports one `PROJECT_FIELD_NAMES` tuple that the schema's enum and the default
       projection both use, with a parity test on the no-`fields` route; the same live query then returned all three.
-- [ ] 81. A failed tasks read hides the cause and ships the script. `execTaskScript` builds the error from a fixed
-      message ("Failed to get tasks…") and drops `result.error`, so a timeout's text never reaches the client, while
-      `error.details` carries the whole generated script. Handlers at `OmniFocusReadTool.ts:885,1000,1064,1129` drop the
-      text; those at `:1237,1383,1548,1606,1732` keep it (`src/tools/unified/OmniFocusReadTool.ts:864-894`;
+- [x] 81. [OMN-404] A failed tasks read hides the cause and ships the script. `execTaskScript` builds the error from a
+      fixed message ("Failed to get tasks…") and drops `result.error`, so a timeout's text never reaches the client,
+      while `error.details` carries the whole generated script. Handlers at `OmniFocusReadTool.ts:885,1000,1064,1129`
+      drop the text; those at `:1237,1383,1548,1606,1732` keep it (`src/tools/unified/OmniFocusReadTool.ts:864-894`;
       `src/omnifocus/OmniAutomation.ts:186-199`). Fix: one `scriptErrorResponse(entity, result, …)` that always carries
       `result.error`; decide whether `details.script` belongs on the wire (#137). Size S. V: HOLDS; the text does reach
-      the failure log, only the client loses it.
+      the failure log, only the client loses it. Fixed in this PR: one private `scriptErrorResponse` in the read tool
+      builds every read-handler script failure as `<context>: <result.error>` (codes unchanged), and decision a is
+      applied at the source: `OmniAutomationError.details` no longer has a `script` field, so no site can attach the
+      generated script (`stderr` stays).
 - [ ] 82. `has_date_changes` in a task-update response is false when a date is cleared and for any `plannedDate` change.
       It tests `safeUpdates.clearDueDate || clearDeferDate`, keys the sanitizer has already merged away
       (`src/tools/unified/OmniFocusWriteTool.ts:906-911`). Fix with #107. Size S. V: HOLDS; reproduced by probe for

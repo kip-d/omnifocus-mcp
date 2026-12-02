@@ -31,6 +31,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 
+- **A failed script error names its cause and no longer ships the generated script** (OMN-404, AUDIT #81) — every
+  `omnifocus_read` handler that runs a script now writes `"<what failed>: <the script's own error>"` into
+  `error.message` (for example
+  `Failed to get tasks (mode: today): Script execution timed out after 120000ms (signal SIGTERM)`); the task list, task
+  count, task id lookup and project id lookup handlers used to replace the cause with a fixed string. Error codes are
+  unchanged. `error.details.script` (the full generated script) is gone from every error response of every tool;
+  `error.details.stderr` stays.
 - **BREAKING: `minimalResponse` is task-update only** (OMN-343 slice 3/3) — `minimalResponse: true` is now rejected on
   create, complete and project update (it was silently ignored there); `minimalResponse: false` is accepted as a no-op
   on create, complete and update (other operations — delete, bulk_delete, batch, create_folder, tag_manage — never took

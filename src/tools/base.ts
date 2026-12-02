@@ -638,7 +638,7 @@ export abstract class BaseTool<TSchema extends z.ZodType = z.ZodType, TResponse 
       categorizedError.message,
       getErrorMessage(categorizedError),
       {
-        ...originalErrorDetails, // Preserve original error details (script, stderr, etc.)
+        ...originalErrorDetails, // Preserve original error details (stderr, etc.)
         errorType: categorizedError.errorType,
         severity: getErrorSeverity(categorizedError.errorType),
         recoverable: isRecoverableError(categorizedError.errorType),
@@ -673,9 +673,8 @@ export abstract class BaseTool<TSchema extends z.ZodType = z.ZodType, TResponse 
     }
 
     if (error instanceof Error && error.name === 'OmniAutomationError') {
-      const omniError = error as { details?: { script?: string; stderr?: string } }; // Type assertion for OmniAutomationError
+      const omniError = error as { details?: { stderr?: string } }; // Type assertion for OmniAutomationError
       throw new McpError(ErrorCode.InternalError, error.message, {
-        script: omniError.details?.script,
         stderr: omniError.details?.stderr,
       });
     }
