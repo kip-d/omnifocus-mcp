@@ -2511,13 +2511,30 @@ describe('OmniFocusAnalyzeTool', () => {
         );
       }
 
-      it('deadline_health.bunched_dates', async () => {
+      // OMN-410 (decision k1): deadline_health no longer detects bunching;
+      // due_date_bunching is the single detector.
+      it('deadline_health reports no bunching (key or sentence) on input that used to trigger it', async () => {
         mockEveningDues();
         const res: any = await tool.execute({
           analysis: { type: 'pattern_analysis', params: { insights: ['deadline_health'] } },
         });
-        const dates = (res.data.deadline_health.items.bunched_dates as Array<{ date: string }>).map((d) => d.date);
-        expect(dates).toEqual(['2026-09-25']);
+        expect(res.data.deadline_health.items).not.toHaveProperty('bunched_dates');
+        expect(Object.keys(res.data.deadline_health.items).sort()).toEqual([
+          'due_this_week_count',
+          'due_today_count',
+          'overdue_count',
+          'overdue_samples',
+        ]);
+        expect(res.data.deadline_health.recommendation).not.toMatch(/5\+|spreading deadlines/);
+        expect(res.data.deadline_health.recommendation).toBe('9 tasks are overdue. Prioritize or reschedule them.');
+      });
+
+      it('due_date_bunching still reports the bunched date at a low threshold (surviving detector)', async () => {
+        mockEveningDues();
+        const res: any = await tool.execute({
+          analysis: { type: 'pattern_analysis', params: { insights: ['deadline_health', 'due_date_bunching'] } },
+        });
+        expect(JSON.stringify(res.data.due_date_bunching)).toContain('2026-09-25');
       });
 
       it('due_date_bunching.bunched_dates', async () => {

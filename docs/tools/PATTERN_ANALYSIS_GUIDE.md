@@ -187,10 +187,9 @@ omnifocus_analyze({
         "overdue_count": 12,
         "overdue_samples": [{ "id": "task001", "name": "Submit expense report", "days_overdue": 5 }],
         "due_today_count": 3,
-        "due_this_week_count": 18,
-        "bunched_dates": [{ "date": "2025-08-30", "task_count": 8 }]
+        "due_this_week_count": 18
       },
-      "recommendation": "12 tasks are overdue. Prioritize or reschedule them. 2 dates have 5+ tasks due. Consider spreading deadlines more evenly."
+      "recommendation": "12 tasks are overdue. Prioritize or reschedule them."
     }
   }
 }

@@ -36,7 +36,7 @@ import {
   SET_SCHEDULE_TYPED_SCHEMA,
 } from '../../omnifocus/script-response-schemas.js';
 import type { RecurringPatternEntry, RecurringByProjectEntry } from '../../omnifocus/response-schemas/read.js';
-import { formatLocalDay, localDateBoundToUTC, localDayKey } from '../../utils/timezone.js';
+import { formatLocalDay, localDateBoundToUTC } from '../../utils/timezone.js';
 import { buildCoverage } from './coverage.js';
 // Script imports (irreducible computation)
 import { PRODUCTIVITY_STATS_SCRIPT_V3 as PRODUCTIVITY_STATS_SCRIPT } from '../../omnifocus/scripts/analytics/productivity-stats-v3.js';
@@ -1992,12 +1992,10 @@ TIME-WINDOW SCOPING:
       overdue: Array<{ id: string; name: string; project?: string; days_overdue: number }>;
       due_today: Array<{ id: string; name: string }>;
       due_this_week: Array<{ id: string; name: string; days_until: number }>;
-      deadline_bunching: Map<string, number>;
     } = {
       overdue: [],
       due_today: [],
       due_this_week: [],
-      deadline_bunching: new Map<string, number>(),
     };
 
     for (const task of tasks) {
@@ -2019,14 +2017,7 @@ TIME-WINDOW SCOPING:
       } else if (daysUntilDue <= 7) {
         findings.due_this_week.push({ id: task.id, name: task.name, days_until: daysUntilDue });
       }
-
-      // OMN-351: local calendar day, not the UTC date (evening dues slid a day).
-      const dateKey = localDayKey(dueDate);
-      findings.deadline_bunching.set(dateKey, (findings.deadline_bunching.get(dateKey) || 0) + 1);
     }
-
-    const bunchedEntries: Array<[string, number]> = Array.from(findings.deadline_bunching.entries());
-    const bunchedDates = bunchedEntries.filter(([_, count]) => count > 5).sort((a, b) => b[1] - a[1]);
 
     const overdueLevel = findings.overdue.length > 5 ? 'warning' : 'info';
     const severity = findings.overdue.length > 10 ? 'critical' : overdueLevel;
@@ -2036,7 +2027,6 @@ TIME-WINDOW SCOPING:
       overdue_samples: findings.overdue.slice(0, 5),
       due_today_count: findings.due_today.length,
       due_this_week_count: findings.due_this_week.length,
-      bunched_dates: bunchedDates.slice(0, 5).map(([date, count]) => ({ date, task_count: count })),
     };
 
     return {
@@ -2044,20 +2034,15 @@ TIME-WINDOW SCOPING:
       severity,
       count: findings.overdue.length,
       items: deadlineInfo,
-      recommendation: this.generateDeadlineRecommendation(findings, bunchedDates),
+      recommendation: this.generateDeadlineRecommendation(findings),
     };
   }
 
-  private generateDeadlineRecommendation(
-    findings: { overdue: unknown[] },
-    bunchedDates: Array<[string, number]>,
-  ): string {
+  // OMN-410: bunching is reported by `due_date_bunching` only.
+  private generateDeadlineRecommendation(findings: { overdue: unknown[] }): string {
     const recommendations: string[] = [];
     if (findings.overdue.length > 5) {
       recommendations.push(`${findings.overdue.length} tasks are overdue. Prioritize or reschedule them.`);
-    }
-    if (bunchedDates.length > 0) {
-      recommendations.push(`${bunchedDates.length} dates have 5+ tasks due. Consider spreading deadlines more evenly.`);
     }
     return recommendations.length > 0 ? recommendations.join(' ') : 'Deadline distribution looks manageable.';
   }
