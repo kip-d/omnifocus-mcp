@@ -161,7 +161,7 @@ omnifocus_analyze({
 
 ### 4. Deadline Health (`deadline_health`)
 
-Analyzes overdue tasks and deadline clustering.
+Analyzes overdue tasks and upcoming deadlines (for clustering, use `due_date_bunching`).
 
 **Example Request:**
 
@@ -187,10 +187,9 @@ omnifocus_analyze({
         "overdue_count": 12,
         "overdue_samples": [{ "id": "task001", "name": "Submit expense report", "days_overdue": 5 }],
         "due_today_count": 3,
-        "due_this_week_count": 18,
-        "bunched_dates": [{ "date": "2025-08-30", "task_count": 8 }]
+        "due_this_week_count": 18
       },
-      "recommendation": "12 tasks are overdue. Prioritize or reschedule them. 2 dates have 5+ tasks due. Consider spreading deadlines more evenly."
+      "recommendation": "12 tasks are overdue. Prioritize or reschedule them."
     }
   }
 }
@@ -288,6 +287,41 @@ Identifies projects that need review attention.
   }
 }
 ```
+
+### 8. Due Date Bunching (`due_date_bunching`)
+
+Finds days that carry too many due tasks. A day is bunched when more than 8 incomplete tasks are due on it, counted by
+local calendar day. The threshold is fixed; a client cannot set it. This is the only bunching detector:
+`deadline_health` no longer reports bunching.
+
+**Example Request:**
+
+```javascript
+omnifocus_analyze({
+  analysis: {
+    type: 'pattern_analysis',
+    params: { insights: ['due_date_bunching'] },
+  },
+});
+```
+
+**Example Response** (the insight object, found at `data.due_date_bunching`):
+
+```json
+{
+  "type": "due_date_bunching",
+  "severity": "info",
+  "count": 1,
+  "items": {
+    "bunched_dates": [{ "date": "2026-07-17", "taskCount": 11, "projects": ["Office Move", "Budget"] }],
+    "average_tasks_per_day": 1.8,
+    "peak_day": { "date": "2026-07-17", "count": 11 }
+  },
+  "recommendation": "1 day(s) have excessive task loads (>8 tasks). Consider redistributing 11 tasks across more days."
+}
+```
+
+`peak_day` is reported whether or not any day is bunched; read `bunched_dates` to know.
 
 ## Options
 
