@@ -180,6 +180,14 @@ export const ProjectRowSchema = z
  * Inner scripts: buildFilteredTasksScript / buildInboxScript emit total_matched,
  * mode, filter_description; buildTaskByIdScript does not.
  */
+/**
+ * OMN-407: one same-named project in a duplicate-name warning. `folderPath` tells same-named
+ * projects apart (null = top-level); present on every entry when the name is ambiguous.
+ */
+export const DuplicateProjectSchema = z
+  .object({ id: z.string(), name: z.string(), folderPath: z.string().nullable().optional() })
+  .strict();
+
 export const TaskListMetadataSchema = z
   .object({
     total_count: z.number(),
@@ -192,6 +200,9 @@ export const TaskListMetadataSchema = z
     filter_description: z.string().optional(),
     optimization: z.string(),
     architecture: z.string(),
+    // OMN-407: present only when filters.project named several live projects.
+    warnings: z.array(z.string()).optional(),
+    duplicateProjects: z.array(DuplicateProjectSchema).optional(),
   })
   .strict();
 
@@ -437,6 +448,9 @@ export const CountResultSchema = z
     total_tasks: z.number(),
     limited: z.boolean(),
     warning: z.string().optional(),
+    // OMN-407: present only when filters.project named several live projects.
+    warnings: z.array(z.string()).optional(),
+    duplicateProjects: z.array(DuplicateProjectSchema).optional(),
   })
   .strict();
 

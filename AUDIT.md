@@ -993,12 +993,14 @@ restructure, and a fix is cheaper before the move.
         every other task path (OmniJS comparator).
       - Fix with #115. Each is a small wire change; the `flagged` ordering is a decision (#137). Size S. V: HOLDS; the
         `flagged` divergence is the verifier's, shown by probe.
-- [ ] 88. Duplicate-project-name warnings are computed and thrown away. When `filter.project` resolves by name to
-      several projects, the OmniJS row script emits `warnings` and `duplicateProjects`; the JXA wrapper copies a fixed
-      key list and drops both (`src/contracts/ast/script-builder.ts:478-494`;
+- [x] 88. [OMN-407] Duplicate-project-name warnings are computed and thrown away. When `filter.project` resolves by name
+      to several projects, the OmniJS row script emits `warnings` and `duplicateProjects`; the JXA wrapper copies a
+      fixed key list and drops both (`src/contracts/ast/script-builder.ts:478-494`;
       `src/omnifocus/scripts/tasks/list-tasks-ast.ts:117-131`). Fix: surface them (a wire addition) or delete the block
       and the emitter bookkeeping that feeds it (about 30 lines; keep `project` on the preamble object). Decision
-      (#137). Size S. V: HOLDS.
+      (#137). Size S. V: HOLDS. Fixed in #323: the wrapper forwards both keys; the read tool returns `warnings` and
+      `duplicateProjects` (with a per-project `folderPath`) in `data` on list, `smart_suggest` and `countOnly` routes,
+      omitted when empty.
 - [ ] 89. `summary.total_items_analyzed` is 0 for `productivity_stats` and `workflow_analysis`.
       `createAnalyticsResponseV2` duck-types `data.stats.totalTasks`; productivity nests it under `stats.overview`, and
       workflow matches nothing (`src/utils/response-format.ts:540-570`). Fix: each op passes the count (extends

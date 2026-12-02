@@ -126,7 +126,10 @@ export function buildListTasksScriptV4(params: {
         mode: result.mode,
         filter_description: result.filter_description,
         optimization: 'ast_v4',
-        architecture: 'ast_first'
+        architecture: 'ast_first',
+        // OMN-407: duplicate-project-name warning; undefined (dropped by JSON.stringify) unless ambiguous.
+        warnings: result.warnings,
+        duplicateProjects: result.duplicateProjects
       }
     });
 

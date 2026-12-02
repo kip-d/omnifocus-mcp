@@ -470,8 +470,8 @@ interface ScriptBuildContext {
   filterDescription: string;
   fieldProjection: string;
   completionCheck: string;
-  hasProjectPreamble: boolean;
-  projectValue: string | undefined | null;
+  /** OMN-407: number of `__projectTarget_N` variables the filter preamble defines (0 = no project comparison). */
+  projectTargetCount: number;
   limit: number;
   uncapped: boolean;
   offset: number;
@@ -483,22 +483,39 @@ interface ScriptBuildContext {
   folderExistsGuard: string;
 }
 
-/** Generate the duplicate-project warnings block (shared by sort and no-sort paths) */
-function generateWarningsBlock(ctx: ScriptBuildContext): string {
-  if (!ctx.hasProjectPreamble) return '';
+/**
+ * Generate the duplicate-project warnings block (shared by sort, no-sort and count paths).
+ * OMN-407: every `project` comparison in the filter (top level or inside an OR branch) defines
+ * its own `__projectTarget_N`; emitOmniJS reports how many, so each one is checked. The name in
+ * the sentence comes from the target's own matches (never from the top-level filter, which is
+ * absent for an OR branch), one warning per distinct ambiguous name, and `__duplicateProjects`
+ * concatenates each ambiguous name's matches in target order (resolution order within a group).
+ * The sentence states only what resolution does: a project filter targets the FIRST match.
+ */
+function generateWarningsBlock(projectTargetCount: number): string {
+  if (projectTargetCount <= 0) return '';
+  const targets = Array.from({ length: projectTargetCount }, (_, n) => `__projectTarget_${n}`).join(', ');
   return `
   var __warnings = [];
   var __duplicateProjects = [];
-  if (typeof __projectTarget_0 !== 'undefined' && __projectTarget_0 && __projectTarget_0.duplicates > 0) {
-    __warnings.push("Multiple projects named " + ${JSON.stringify(String(ctx.projectValue || ''))} + " found (" + (__projectTarget_0.duplicates + 1) + " total). Showing tasks from the first match. Use project ID to target a specific one.");
-    __duplicateProjects = __projectTarget_0.allMatches;
-  }`;
+  var __warnedNames = [];
+  [${targets}].forEach(function(t) {
+    if (!t || !(t.duplicates > 0) || !t.allMatches || t.allMatches.length === 0) return;
+    var nm = t.allMatches[0].name;
+    if (__warnedNames.indexOf(nm) !== -1) return;
+    __warnedNames.push(nm);
+    __warnings.push("Multiple projects named " + JSON.stringify(nm) + " found (" + (t.duplicates + 1) + " total). The filter uses the first match only. Use project ID to target a specific one.");
+    t.allMatches.forEach(function(m) { __duplicateProjects.push(m); });
+  });`;
 }
 
-/** Generate the warnings metadata fields for JSON.stringify output */
-function generateWarningsMetadata(hasProjectPreamble: boolean): string {
-  if (!hasProjectPreamble) return '';
-  return `warnings: __warnings,
+/**
+ * Generate the warnings metadata fields for JSON.stringify output. OMN-407: both keys are
+ * `undefined` (so JSON.stringify drops them) unless the name was ambiguous.
+ */
+function generateWarningsMetadata(projectTargetCount: number): string {
+  if (projectTargetCount <= 0) return '';
+  return `warnings: __warnings.length > 0 ? __warnings : undefined,
     duplicateProjects: __duplicateProjects.length > 0 ? __duplicateProjects : undefined,`;
 }
 
@@ -521,8 +538,8 @@ function buildSortedScript(ctx: ScriptBuildContext, sort: SortSpec[]): string {
   // `fields` requested. `__sortKey` is a private tuple of the generated rows
   // — it never reaches the response (stripped below, after the slice).
   const sortKeyExpr = `[${sort.map((s) => TASK_SORT_VALUE_EXPRS[s.field]).join(', ')}]`;
-  const warningsBlock = generateWarningsBlock(ctx);
-  const warningsMetadata = generateWarningsMetadata(ctx.hasProjectPreamble);
+  const warningsBlock = generateWarningsBlock(ctx.projectTargetCount);
+  const warningsMetadata = generateWarningsMetadata(ctx.projectTargetCount);
   const matchesFilterBlock = generateMatchesFilterBlock(ctx);
   const offsetMetadata = ctx.offset > 0 ? `offset_applied: ${ctx.offset},` : '';
 
@@ -577,8 +594,8 @@ function buildUnsortedScript(ctx: ScriptBuildContext): string {
   const offsetVars = useOffset ? `const offset = ${ctx.offset};\n  let skipped = 0;` : '';
   const offsetCheck = useOffset ? 'if (skipped < offset) { skipped++; return; }' : '';
   const offsetMetadata = useOffset ? `offset_applied: ${ctx.offset},` : '';
-  const warningsBlock = generateWarningsBlock(ctx);
-  const warningsMetadata = generateWarningsMetadata(ctx.hasProjectPreamble);
+  const warningsBlock = generateWarningsBlock(ctx.projectTargetCount);
+  const warningsMetadata = generateWarningsMetadata(ctx.projectTargetCount);
   const matchesFilterBlock = generateMatchesFilterBlock(ctx);
   const limitDecl = ctx.uncapped ? '' : `const limit = ${ctx.limit};`;
   const limitCheck = ctx.uncapped ? '' : 'if (count >= limit) return;';
@@ -751,8 +768,7 @@ export function buildFilteredTasksScript(filter: NormalizedTaskFilter, options: 
     filterDescription,
     fieldProjection,
     completionCheck,
-    hasProjectPreamble: !!filterCode.preamble,
-    projectValue: filter.projectId ?? filter.project,
+    projectTargetCount: filterCode.projectTargetCount ?? 0,
     limit,
     uncapped,
     offset,
@@ -2074,6 +2090,12 @@ export function buildTaskCountScript(filter: TaskFilter = {}, options: TaskCount
   // Check if the filter needs tags - only fetch tags if the filter uses them
   const needsTags = filterCode.predicate.includes('taskTags');
 
+  // OMN-407: the count resolves every project NAME through the same preamble as the list path
+  // (each `__projectTarget_N`, first live match each), so it reports the same ambiguity.
+  const projectTargetCount = filterCode.projectTargetCount ?? 0;
+  const warningsBlock = generateWarningsBlock(projectTargetCount);
+  const warningsMetadata = generateWarningsMetadata(projectTargetCount);
+
   // OMN-218: countOnly parity with the list path — any unresolvable folder PATH (top-level
   // or OR-branch, review round 2) fails loudly instead of silently counting 0.
   // folder:null / folderTopLevel is a different (boolean) flag and stays a valid 0-count.
@@ -2120,6 +2142,7 @@ export function buildTaskCountScript(filter: TaskFilter = {}, options: TaskCount
       } catch (e) {}
     }
     const endTime = Date.now();
+    ${warningsBlock}
     return JSON.stringify({
       count: count,
       filters_applied: ${JSON.stringify(stripNormalizedBrand(effectiveFilter))},
@@ -2128,7 +2151,8 @@ export function buildTaskCountScript(filter: TaskFilter = {}, options: TaskCount
       filter_description: ${JSON.stringify(filterDescription)},
       scanned: scanned,
       total_tasks: totalTasks,
-      ...(scanned >= maxScan ? { warning: 'Count may be incomplete due to scan limit', limited: true } : { limited: false })
+      ...(scanned >= maxScan ? { warning: 'Count may be incomplete due to scan limit', limited: true } : { limited: false }),
+      ${warningsMetadata}
     });
   } catch (error) {
     return JSON.stringify({ error: true, message: (error && error.message) || String(error), context: 'task_count_omnijs' });

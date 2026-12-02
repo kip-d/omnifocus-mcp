@@ -24,6 +24,13 @@ rows), and `metadata.truncated: true` appears whenever `offset + returned_count 
 whether to raise `limit` or page with `offset`; a separate `countOnly` query is no longer needed just to detect
 truncation.
 
+**Ambiguous project name:** a tasks query that filters by a project name shared by several projects (at the top level or
+inside an `OR` branch; live projects are preferred, dropped or completed ones count only when no live project has the
+name) uses the first match only, and returns `data.warnings` (one per ambiguous name) plus `data.duplicateProjects`
+(`[{id, name, folderPath}]`, grouped by name). For each ambiguous name, the first entry listed for that name is the
+project the filter used. Both keys are absent when no name is ambiguous. Re-query with the project `id` to target the
+right one.
+
 ## Logical Operators
 
 Combine filters with `AND`, `OR`, `NOT` — one level only (no nesting operators inside operators):
