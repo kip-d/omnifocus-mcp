@@ -2477,9 +2477,9 @@ describe('OmniFocusAnalyzeTool', () => {
       expect(never).not.toContain('r3');
     });
 
-    // OMN-351: both bunching insights keyed days off the UTC ISO string, so a
-    // due at 17:00 PDT (00:00Z next day) landed on the NEXT calendar day.
-    describe('bunching keys use the local calendar day (OMN-351)', () => {
+    // OMN-351: the bunching insights keyed days off the UTC ISO string (OMN-410
+    // later removed bunching from deadline_health), so a due at 17:00 PDT (00:00Z next day) landed on the NEXT calendar day.
+    describe('due_date_bunching keys use the local calendar day (OMN-351)', () => {
       const savedTZ = process.env.TZ;
       beforeEach(() => {
         process.env.TZ = 'America/Los_Angeles';
@@ -2529,12 +2529,21 @@ describe('OmniFocusAnalyzeTool', () => {
         expect(res.data.deadline_health.recommendation).toBe('9 tasks are overdue. Prioritize or reschedule them.');
       });
 
-      it('due_date_bunching still reports the bunched date at a low threshold (surviving detector)', async () => {
+      it('deadline_health fallback recommendation when nothing is overdue', async () => {
+        mockOmni.executeJson.mockResolvedValue(slimScan({ tasks: [], projects: [], tags: [] }));
+        const res: any = await tool.execute({
+          analysis: { type: 'pattern_analysis', params: { insights: ['deadline_health'] } },
+        });
+        expect(res.data.deadline_health.recommendation).toBe('No significant overdue backlog.');
+      });
+
+      it('due_date_bunching still reports the bunched date (surviving detector, default threshold 8 < 9 tasks)', async () => {
         mockEveningDues();
         const res: any = await tool.execute({
           analysis: { type: 'pattern_analysis', params: { insights: ['deadline_health', 'due_date_bunching'] } },
         });
-        expect(JSON.stringify(res.data.due_date_bunching)).toContain('2026-09-25');
+        const bunched = res.data.due_date_bunching.items.bunched_dates as Array<{ date: string }>;
+        expect(bunched.map((d) => d.date)).toEqual(['2026-09-25']);
       });
 
       it('due_date_bunching.bunched_dates', async () => {
@@ -2542,6 +2551,8 @@ describe('OmniFocusAnalyzeTool', () => {
         const res: any = await tool.execute({
           analysis: { type: 'pattern_analysis', params: { insights: ['due_date_bunching'] } },
         });
+        const bunched = res.data.due_date_bunching.items.bunched_dates as Array<{ date: string }>;
+        expect(bunched.map((d) => d.date)).toEqual(['2026-09-25']);
         expect(JSON.stringify(res.data.due_date_bunching)).toContain('2026-09-25');
         expect(JSON.stringify(res.data.due_date_bunching)).not.toContain('2026-09-26');
       });

@@ -161,7 +161,7 @@ omnifocus_analyze({
 
 ### 4. Deadline Health (`deadline_health`)
 
-Analyzes overdue tasks and deadline clustering.
+Analyzes overdue tasks and upcoming deadlines (for clustering, use `due_date_bunching`).
 
 **Example Request:**
 

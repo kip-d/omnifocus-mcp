@@ -2044,7 +2044,7 @@ TIME-WINDOW SCOPING:
     if (findings.overdue.length > 5) {
       recommendations.push(`${findings.overdue.length} tasks are overdue. Prioritize or reschedule them.`);
     }
-    return recommendations.length > 0 ? recommendations.join(' ') : 'Deadline distribution looks manageable.';
+    return recommendations.length > 0 ? recommendations.join(' ') : 'No significant overdue backlog.';
   }
 
   /** projectId → folder path, for candidate placement context (OMN-258 bundles). */
