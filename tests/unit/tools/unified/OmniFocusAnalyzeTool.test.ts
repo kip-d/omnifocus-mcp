@@ -2477,9 +2477,10 @@ describe('OmniFocusAnalyzeTool', () => {
       expect(never).not.toContain('r3');
     });
 
-    // OMN-351: both bunching insights keyed days off the UTC ISO string, so a
-    // due at 17:00 PDT (00:00Z next day) landed on the NEXT calendar day.
-    describe('bunching keys use the local calendar day (OMN-351)', () => {
+    // OMN-351: bunching keyed days off the UTC ISO string, so a due at 17:00 PDT (00:00Z next day)
+    // landed on the NEXT calendar day. OMN-410 later removed bunching from deadline_health, so only
+    // due_date_bunching is checked here.
+    describe('due_date_bunching keys use the local calendar day (OMN-351)', () => {
       const savedTZ = process.env.TZ;
       beforeEach(() => {
         process.env.TZ = 'America/Los_Angeles';
@@ -2511,13 +2512,31 @@ describe('OmniFocusAnalyzeTool', () => {
         );
       }
 
-      it('deadline_health.bunched_dates', async () => {
+      // OMN-410 (decision k1): deadline_health no longer detects bunching;
+      // due_date_bunching is the single detector.
+      it('deadline_health reports no bunching (key or sentence) on input that used to trigger it', async () => {
         mockEveningDues();
         const res: any = await tool.execute({
           analysis: { type: 'pattern_analysis', params: { insights: ['deadline_health'] } },
         });
-        const dates = (res.data.deadline_health.items.bunched_dates as Array<{ date: string }>).map((d) => d.date);
-        expect(dates).toEqual(['2026-09-25']);
+        expect(res.data.deadline_health.items).not.toHaveProperty('bunched_dates');
+        expect(Object.keys(res.data.deadline_health.items).sort()).toEqual([
+          'due_this_week_count',
+          'due_today_count',
+          'overdue_count',
+          'overdue_samples',
+        ]);
+        expect(res.data.deadline_health.recommendation).not.toMatch(/5\+|spreading deadlines/);
+        expect(res.data.deadline_health.recommendation).toBe('9 tasks are overdue. Prioritize or reschedule them.');
+      });
+
+      it('due_date_bunching reports the bunched date when requested together with deadline_health (9 tasks > fixed threshold 8)', async () => {
+        mockEveningDues();
+        const res: any = await tool.execute({
+          analysis: { type: 'pattern_analysis', params: { insights: ['deadline_health', 'due_date_bunching'] } },
+        });
+        const bunched = res.data.due_date_bunching.items.bunched_dates as Array<{ date: string }>;
+        expect(bunched.map((d) => d.date)).toEqual(['2026-09-25']);
       });
 
       it('due_date_bunching.bunched_dates', async () => {
@@ -2525,8 +2544,48 @@ describe('OmniFocusAnalyzeTool', () => {
         const res: any = await tool.execute({
           analysis: { type: 'pattern_analysis', params: { insights: ['due_date_bunching'] } },
         });
+        const bunched = res.data.due_date_bunching.items.bunched_dates as Array<{ date: string }>;
+        expect(bunched.map((d) => d.date)).toEqual(['2026-09-25']);
         expect(JSON.stringify(res.data.due_date_bunching)).toContain('2026-09-25');
         expect(JSON.stringify(res.data.due_date_bunching)).not.toContain('2026-09-26');
+      });
+    });
+
+    describe('deadline_health recommendation (OMN-410)', () => {
+      // The recommendation states the overdue count at every size. The advice sentence is added
+      // only above the existing threshold of 5, which also drives nothing else (severity and
+      // count come from the overdue list itself).
+      it.each([
+        [0, 'No overdue tasks.'],
+        [1, '1 task is overdue.'],
+        [4, '4 tasks are overdue.'],
+        [5, '5 tasks are overdue.'],
+        [6, '6 tasks are overdue. Prioritize or reschedule them.'],
+      ])('deadline_health recommendation with %i overdue task(s) says "%s"', async (n, expected) => {
+        const overdue = Array.from({ length: n }, (_, i) => ({
+          id: `o${i}`,
+          name: `overdue task ${i}`,
+          completed: false,
+          flagged: false,
+          status: 'available',
+          tags: [],
+          project: 'Work',
+          projectId: 'pw',
+          estimatedMinutes: null,
+          dueDate: '2026-09-26T00:00:00.000Z',
+        }));
+        mockOmni.executeJson.mockResolvedValue(
+          slimScan({
+            tasks: overdue,
+            projects: [{ id: 'pw', name: 'Work', status: 'active', taskCount: n, availableTaskCount: n }],
+            tags: [],
+          }),
+        );
+        const res: any = await tool.execute({
+          analysis: { type: 'pattern_analysis', params: { insights: ['deadline_health'] } },
+        });
+        expect(res.data.deadline_health.items.overdue_count).toBe(n);
+        expect(res.data.deadline_health.recommendation).toBe(expected);
       });
     });
 
