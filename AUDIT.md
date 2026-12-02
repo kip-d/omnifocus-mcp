@@ -995,7 +995,7 @@ restructure, and a fix is cheaper before the move.
       fixed key list and drops both (`src/contracts/ast/script-builder.ts:478-494`;
       `src/omnifocus/scripts/tasks/list-tasks-ast.ts:117-131`). Fix: surface them (a wire addition) or delete the block
       and the emitter bookkeeping that feeds it (about 30 lines; keep `project` on the preamble object). Decision
-      (#137). Size S. V: HOLDS. Fixed in this PR: the wrapper forwards both keys; the read tool returns `warnings` and
+      (#137). Size S. V: HOLDS. Fixed in #323: the wrapper forwards both keys; the read tool returns `warnings` and
       `duplicateProjects` (with a per-project `folderPath`) in `data` on list, `smart_suggest` and `countOnly` routes,
       omitted when empty.
 - [ ] 89. `summary.total_items_analyzed` is 0 for `productivity_stats` and `workflow_analysis`.
