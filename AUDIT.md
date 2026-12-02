@@ -1273,7 +1273,7 @@ restructure, and a fix is cheaper before the move.
       - "Overdue" in five places; TypeScript `analyzeDeadlines` rounds a task one hour overdue to 1 day, the overdue
         script to 0. `pattern_analysis` runs two due-date-bunching detectors with thresholds `> 5` and `> 8`, and the
         first one's message says "5+".
-        The `deadline_health` bunching detector was removed (OMN-410, decision k1); `due_date_bunching` is the one
+        The `deadline_health` bunching detector was removed in #322 (OMN-410, decision k1); `due_date_bunching` is the one
         answer.
       - "Available": `wip_limits` re-derives it in TypeScript while the scan already computes per-project counts in
         OmniJS; `sequential: false` is hardcoded (#29).
