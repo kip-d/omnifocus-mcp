@@ -877,7 +877,7 @@ of 2026-11-30.
 | `tests` (`.ts` only) growth over the same period                  | 34,819 → 83,134 lines (+139%)                           |
 | `docs/`                                                           | 63,693 lines, 187 files                                 |
 | Findings from readers                                             | 96 (A 21, B 14, C 17, D 20, E 10, F 14)                 |
-| Verifier verdicts on A–E (82 findings)                            | 52 hold, 30 hold with corrections, 0 refuted            |
+| Verifier verdicts on A–E (82 findings)                            | 52 hold, 30 hold with corrections, 0 withdrawn          |
 
 **What it found.** The code is not copy-pasted, and the layering between directories is sound. The weight comes from
 five habits:
@@ -920,9 +920,12 @@ text assertions on emitted OmniJS plus `node:vm` execution; ticket-named regress
 | F tooling        | 14       | —     | —                      | —       | no verifier; 12 claims spot-checked by the coordinator, all held |
 | Docs (#134–#136) | —        | —     | —                      | —       | measured directly by the coordinator                             |
 
-Corrections are folded into the text below; where a verifier narrowed what is safe, the item says so. Reader reports,
-verdict files and probes are in the session scratchpad (`audit/slice-*.md`, `audit/verify-*.md`, `audit/probe*`), which
-does not survive a reboot. Every item here carries its own citation.
+Corrections are folded into the text below; where a verifier narrowed what is safe, the item says so. A correction can
+refute part of a finding: #85 and #100–#104 record reader claims a verifier showed wrong. Reader reports, verdict files
+and probes are kept outside the repository, in the vault folder
+`Technical/OmniFocus MCP Simplification Audit 2026-11-30 evidence/` (`slice-*.md`, `verify-*.md`, `probes/`). A label
+such as `B2` or `A11` is a finding number in that slice's reader report, and `verify-e` is that slice's verdict file.
+Every item here also carries its own citation.
 
 Priority here reads as kind of work, not severity: **Wrong today** = a defect found on the way; **Delete** = nothing
 reaches it; **Collapse** = one rule in several copies; **Split** = move without changing logic; then tests, tooling and
@@ -998,10 +1001,12 @@ restructure, and a fix is cheaper before the move.
       [OMN-393]). Wire. Size S. V: HOLDS (read, not run).
 - [ ] 90. The error taxonomy's internal-error branch invents a support contact at a third party's domain:
       `support@omnifocus.com` and `https://docs.omnifocus.com/…` (`src/utils/error-taxonomy.ts:329-330`;
-      `src/utils/error-recovery.ts:58`). No reader copies those fields to the wire today. Remove them now, ahead of #94.
-      Size S. V: HOLDS (probe: the internal-error branch sets both).
+      `src/utils/error-recovery.ts:58`; `src/tools/base.ts:421`, inside `createEnhancedErrorResponse`, which has no
+      caller). No reader copies those fields to the wire today; one writes `related_documentation` to an error log line
+      (`base.ts:601`). Remove them now, ahead of #94. Size S. V: HOLDS (probe: the internal-error branch sets both).
 - [ ] 91. Three stale statements a user or operator can see:
-      - The startup banner logs "OmniFocus MCP v3.0.0" (`src/tools/index.ts:43-45`); `package.json` is 4.1.0.
+      - The startup banner logs "OmniFocus MCP v3.0.0" (`src/tools/index.ts:43-45`); `package.json` is a major version
+        ahead.
       - The invalid-date backstop in `localToUTC` says a date-only input "becomes midnight"; the defaults are 08:00,
         12:00 and 17:00. Building the message can run `execSync('systemsetup -gettimezone')`
         (`src/utils/timezone.ts:12-77,191-249`). Not on the wire today: the schema's calendar check rejects every input
@@ -1038,7 +1043,8 @@ restructure, and a fix is cheaper before the move.
       - Write: `unwrapV3Envelope`, the `JSON.parse` of a string result, the missing-`taskId` check and OMN-63 backfill,
         `extractEmbeddedScriptError`, `unwrapUpdateResult`, `.task ||`, `data.project?.id`, the `unwrapScriptEnvelope`
         in tag manage (`OmniFocusWriteTool.ts:83-91,627-647,660-721,830-857,880-884,2212,2571`). **Keep**
-        `name || 'Unknown'`: the update schema accepts `name: ''` and a probe showed it firing.
+        `name || 'Unknown'`: the update schema accepts `name: ''` and a probe showed it firing. Decided (#137 p): reject
+        the empty name, and this goes with the rest.
       - Analyze: `!isScriptSuccess` after `isScriptError` (`:1507-1510,2519-2528,2589-2598`), the workflow `NO_DATA`
         branch, string `JSON.parse` of the scan, the `data?.items` / `INVALID_RESPONSE` fallbacks in
         `reviewsListForReview`, the velocity `|| '0'` guards, and #65's productivity fallback. **Flag, don't silently
@@ -1056,8 +1062,8 @@ restructure, and a fix is cheaper before the move.
         `ANALYSIS_ERROR` (`OmniFocusAnalyzeTool.ts:103-123,1129-1157,2370-2403`). #63 proposed merging the three; merged
         as they are, they stay dead. Either delete them and let the catches use `handleErrorV2` (−70 lines), or apply
         one classifier to `result.error` in the returned-error branch. The second changes wire error codes for real
-        failures, for the better: a decision (#137). V: HOLDS; the verifier read every path out of `execJson` and found
-        no input that yields a specific code today.
+        failures, for the better. Decided (#137 c): the second, shared by all three tools. V: HOLDS; the verifier read
+        every path out of `execJson` and found no input that yields a specific code today.
       - `categorizeError` (255 lines, 41 branches) decides only the failure-log category and the metrics breakdown for a
         returned error. `createCategorizedError` takes 11 positional parameters; five fields have no reader; the
         `context` parameter is never passed (`src/utils/error-taxonomy.ts:37-78,83-337`). The taxonomy reaches the wire
@@ -1326,8 +1332,7 @@ restructure, and a fix is cheaper before the move.
       - `src/contracts/ast/insights/` (696 `src` lines, 351 test lines, plus `analytics-types.ts`) is parked for
         OMN-95. Its banner says the live `workflow_analysis` "still uses the script-side insight pipeline"; OMN-291
         deleted that pipeline, and absence tests now pin the response as measurements only. Finishing OMN-95 as
-        written would reverse OMN-291. Decision (#137): re-scope OMN-95, or remove the subtree. At minimum the banner
-        is stale.
+        written would reverse OMN-291. Decided (#137 i): remove the subtree.
       - Size M. V: prompts HOLDS (ten example calls parsed against the schemas); insights HOLDS with the layer corrected (the OMN-291 decision and its tests forbid the
         output, not the script schema).
 
@@ -1509,13 +1514,11 @@ restructure, and a fix is cheaper before the move.
        (`docs/superpowers/specs/2026-07-02-kmm-test-ground-design.md`) and 24 point at five plans that earlier archive
        passes **already removed**: `2025-11-24-ast-filter-contracts-design.md` (10 citations, removed 2025-11-25),
        `2025-12-11-test-sandbox-design.md` (7), `2025-11-25-phase3-ast-extension-design.md` (3),
-       `2025-11-24-querycompiler-taskfilter-integration.md` (2) and `snug-foraging-sloth.md` (2). (Corrected 2026-11-30:
-       the first draft of this item said the ast-filter plan still existed and counted 12 dangling.) Fix: archive
-       completed plans per the docs rule, keep the cited spec, and fix or drop the 24 dangling citations. `lint:strict`
-       exists only so these historical plans still run. This continues the 2025-12-23 consolidation analysis, which sent
+       `2025-11-24-querycompiler-taskfilter-integration.md` (2) and `snug-foraging-sloth.md` (2). Fix: archive completed
+       plans per the docs rule, keep the cited spec, and fix or drop the 24 dangling citations. `lint:strict` exists
+       only so these historical plans still run. This continues the 2025-12-23 consolidation analysis, which sent
        completed plans to the archive repository and kept active ones in-tree; the 58 `superpowers` files arrived after
-       it and were never swept. (Corrected 2026-11-30: the first draft called this a reversal of that analysis.)
-       Decision (#137). Size S. V: measured by the coordinator.
+       it and were never swept. Decision (#137). Size S. V: measured by the coordinator.
 - [ ] 136. Dated analyses kept as if current: 14 files at `docs/` top level last touched 2025-12-17 (benchmark,
        profiling and cache-warming analyses, 3,900 lines); `docs/IMPROVEMENT_ROADMAP.md` (1,341 lines, self-labelled
        historical); two `SKIPPED_TESTS.md` (the one under `docs/dev/` describes "47 files, 646 tests"); three
@@ -1540,7 +1543,7 @@ should be bundled into a cleanup PR.
 | a   | Should `error.details.script` (the full generated script) go to the client on a script failure?                                                                                                                                                     | #81        | **Drop `script` from `error.details`, keep `stderr`** (Kip, 2026-11-30). Lands with the #81 fix; changelog entry.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | b   | Surface duplicate-project-name warnings in the response, or delete the code?                                                                                                                                                                        | #88        | **Surface them**: `warnings` plus the matching projects, omitted when empty, same shape as the write tool; also on the countOnly path (Kip, 2026-11-30).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | c   | Apply one error classifier to returned script errors (specific codes on the wire), or delete all three?                                                                                                                                             | #94        | **One shared helper for read, write and analyze**: a returned script failure goes through the existing taxonomy; a recognized cause gets its specific code and recovery text, anything else keeps today's code. Delete the three analyze classifiers. BREAKING for recognized failures; land with [OMN-395] under one changelog entry (Kip, 2026-11-30).                                                                                                                                                                                                                                                                                                                                                |
-| d   | Drop response metadata that describes knobs nobody can set: `include_weekends` (the velocity script has no weekend logic) and overdue's `include_completed` / `group_by`; also `method: 'ast'` and the `'tags'` tool name in `tag_manage` envelopes | #95, #96   | **All nine approved**: drop `include_weekends`, overdue `group_by` and `include_completed`, `input_params.updateNextReviewDate`, `include_project_stats` / `include_tag_stats`, `include_raw_data`, and `method: 'ast'`; label `tag_manage` responses `'omnifocus_write'`; reword the access-denied message without the URL-scheme clause. Bump the affected cache-key versions. One BREAKING "metadata honesty" change per tool with a changelog entry; fix #66's legacy operation names in the same pass (Kip, 2026-11-30).                                                                                                                                                                           |
+| d   | Drop response metadata that describes knobs nobody can set: `include_weekends` (the velocity script has no weekend logic) and overdue's `include_completed` / `group_by`; also `method: 'ast'` and the `'tags'` tool name in `tag_manage` envelopes | #95, #96   | **All nine approved**: drop (1) `include_weekends`, (2) overdue `group_by`, (3) overdue `include_completed`, (4) `input_params.updateNextReviewDate`, (5) `include_project_stats` / `include_tag_stats`, (6) `include_raw_data` and (7) `method: 'ast'`; (8) label `tag_manage` responses `'omnifocus_write'`; (9) reword the access-denied message without the URL-scheme clause. Bump the affected cache-key versions. One BREAKING "metadata honesty" change per tool with a changelog entry; fix #66's legacy operation names in the same pass (Kip, 2026-11-30).                                                                                                                                   |
 | e   | Sanitizer removal: accept the changed `changes` echo and "No valid updates" behavior, or keep a small normalizer?                                                                                                                                   | #107       | **Delete the sanitizer, keep the wire identical**: shared date conversion plus a small typed function that builds today's `changes` echo and `fields_updated` (clear flags shown as `field: null`) and decides "No valid updates provided" explicitly; the builder receives the typed changes. Only visible change is the #82 `has_date_changes` fix (Kip, 2026-11-30). Whether a task update should echo at all is left for a later pass.                                                                                                                                                                                                                                                              |
 | f   | Count path: accept edge-case count changes when it reuses the row template; keep or drop `filters_applied`                                                                                                                                          | #105       | **Count by running the list script; keep `filters_applied` and `filter_description`**; drop the `optimization` label and the scan-limit `warning`. A task whose filter check throws now fails the count loudly, as a list already does. Measured live 2026-11-30 (one sample each): count ≈ 8 s, one-row list ≈ 8–9 s, totals agree (2,976 and 107), so the separate script buys no time. Correct CLAUDE.md's "33x faster" line in the same change (Kip, 2026-11-30).                                                                                                                                                                                                                                   |
 | g   | Batch pre-flight guard: is reject-before-any-create wanted? Repeating tasks on the fast path (needs live verify)                                                                                                                                    | #110       | **(g1) Keep the batch pre-flight guard**, make its rule match the per-route guard (an in-batch child inherits its parent's container), and document reject-before-any-create as its reason. **(g2) Let repeating tasks take the one-script path**, gated on a live sandbox check that the rule persists on read-back; whole-script failure then marks every item failed. Retiring the per-item path is not part of this (Kip, 2026-11-30).                                                                                                                                                                                                                                                              |
@@ -1608,7 +1611,8 @@ tooling and docs) were filed on 2026-12-01 as OMN-403 to OMN-422; the plan maps 
 filed as each starts. The order below is the plan's starting point, chosen so each step makes the next one smaller and
 safer:
 
-1. **Wrong today** (#80–#92). Small, independent, user-visible. #80 first.
+1. **Wrong today** (#80–#92). Small, independent, user-visible. #80 first. #138 is in that section too; it is settled in
+   decision l's ticket (#137).
 2. **Make the tests honest and movable** (#127, #128, then #125). Contract-true fixtures expose what is dead; an
    injectable executor and shared harness make the splits mechanical; archiving the unrunnable scripts takes 12,000
    lines out of every later grep and typecheck.
