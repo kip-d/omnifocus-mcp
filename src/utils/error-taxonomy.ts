@@ -326,8 +326,8 @@ export function categorizeError(
       'Verify your parameters are correct',
       'If the issue persists, restart OmniFocus',
     ],
-    ['https://docs.omnifocus.com/troubleshooting'],
-    'support@omnifocus.com',
+    undefined,
+    undefined,
     {
       operation,
       timestamp: new Date().toISOString(),
