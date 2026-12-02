@@ -80,9 +80,11 @@ surfaces anything it couldn't parse in `unparsed[]` (nothing is silently dropped
 
 - Needs clarification: what's the physical next action?
 
-**Bunched deadlines**:
+**Bunched deadlines** (the `due_date_bunching` insight, `items.bunched_dates[]` `{date, taskCount, projects}`;
+`deadline_health` does not report bunching):
 
 - Spread out to avoid overwhelm
 - May indicate reactive planning
+- A bunched day in the past is overdue work: drop what no longer matters and give the rest different days
 
 ---

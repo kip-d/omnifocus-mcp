@@ -10,7 +10,8 @@ This tool analyzes your tasks and projects to identify:
 - Duplicate or near-duplicate tasks
 - Dormant projects that haven't been updated
 - Tag usage patterns and inefficiencies
-- Deadline clustering and overdue patterns
+- Overdue and upcoming deadlines
+- Days with too many tasks due
 - Tasks that appear to be waiting or blocked
 - Unclear next actions
 - Projects missing review schedules

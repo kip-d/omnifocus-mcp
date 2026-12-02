@@ -37,6 +37,19 @@ export const QUEUES_BY_MODE: Record<ReviewMode, readonly string[]> = {
   ],
 };
 
+// OMN-426 — insights requested in the same pattern_analysis call and read,
+// never walked. A bunched date is `{date, taskCount, projects}`: not a task or
+// a project, so no decision outcome applies and it must stay out of
+// QUEUES_BY_MODE. Since PR #322 `due_date_bunching` is the only bunching
+// detector; `deadline_health` used to carry bunching as a side effect.
+// `quick` is absent on purpose: its population is today's review slice, and
+// bunching is database-wide.
+export const READ_ONLY_INSIGHTS_BY_MODE: Record<ReviewMode, readonly string[]> = {
+  quick: [],
+  standard: ['due_date_bunching'],
+  deep: ['due_date_bunching'],
+};
+
 // An OUTPUT vocabulary — the choices the user can make after judging an item.
 // Not a text screen: nothing in this workflow scans task names or notes for
 // words (the OMN-258 verb-whitelist screen is a different, demoted thing).
@@ -85,11 +98,15 @@ export class GuidedReviewPrompt extends BasePrompt {
   generateMessages(args: Record<string, unknown>): PromptMessage[] {
     const mode = parseMode(args.mode);
     const queues = QUEUES_BY_MODE[mode];
-    const detectors = queues.filter((q) => !NON_DETECTOR_QUEUES.has(q));
+    const readOnlyInsights = READ_ONLY_INSIGHTS_BY_MODE[mode];
+    const detectors = [...queues.filter((q) => !NON_DETECTOR_QUEUES.has(q)), ...readOnlyInsights];
 
     const population = describePopulation(mode);
 
     const extraCalls = [
+      readOnlyInsights.includes('due_date_bunching')
+        ? 'due_date_bunching = read, not a queue. After the deadline_health queue, state each day in data.due_date_bunching.items.bunched_dates[] {date, taskCount, projects} as "<taskCount> tasks due on <date>" (a day is bunched at more than 8 incomplete tasks due; the threshold is fixed) and offer to list that day\'s tasks: omnifocus_read({ query: { type: "tasks", filters: { dueDate: { between: ["<date>", "<date>"] } } } }). A date in the past means those tasks are overdue together (the deadline_health queue samples them): say so, and if they get new dates, spread them over several days. A bunched day is not a decision item: no outcome, no log line. If the list is empty, say nothing about bunching.'
+        : '',
       queues.includes('productivity_check')
         ? 'productivity_check = omnifocus_analyze({ analysis: { type: "productivity_stats", params: { groupBy: "week" } } }) — read, do not act.'
         : '',
