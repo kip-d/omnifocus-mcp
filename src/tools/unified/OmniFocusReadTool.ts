@@ -13,12 +13,7 @@ import {
   resolveEffectiveProjectFields,
   type ProjectScriptOptions,
 } from '../../contracts/ast/script-builder.js';
-import {
-  isScriptSuccess,
-  isScriptError,
-  type ScriptResult,
-  type ScriptError,
-} from '../../omnifocus/script-result-types.js';
+import { isScriptSuccess, type ScriptResult, type ScriptError } from '../../omnifocus/script-result-types.js';
 import {
   listResultSchema,
   CountResultSchema,
@@ -635,6 +630,27 @@ PERFORMANCE:
     );
   }
 
+  /**
+   * OMN-404: the one place a failed read script becomes a client error. The message always
+   * carries the script's own error text (`result.error`) after the handler's context, so a
+   * timeout or OmniFocus failure is never replaced by a fixed string. Error code stays
+   * SCRIPT_ERROR (code changes belong to OMN-395). `details` is the script error's own
+   * details (stderr, code, ...); it never contains the generated script (OmniAutomation
+   * does not attach it).
+   */
+  private scriptErrorResponse(
+    entityType: 'tasks' | 'projects' | 'tags' | 'folders' | 'perspectives',
+    result: ScriptError,
+    context: string,
+    suggestion: string,
+    timer: OperationTimerV2,
+  ): unknown {
+    // Some scripts prefix their own error with the same context (tags); don't say it twice.
+    let message = context;
+    if (result.error) message = result.error.startsWith(context) ? result.error : `${context}: ${result.error}`;
+    return createErrorResponseV2(entityType, 'SCRIPT_ERROR', message, suggestion, result.details, timer.toMetadata());
+  }
+
   private async handleTaskQuery(compiled: CompiledQuery): Promise<unknown> {
     if (compiled.type !== 'tasks') throw new Error('handleTaskQuery: wrong type');
     const timer = new OperationTimerV2();
@@ -920,14 +936,7 @@ PERFORMANCE:
       }
       return {
         ok: false,
-        response: createErrorResponseV2(
-          'tasks',
-          'SCRIPT_ERROR',
-          failureMessage,
-          'Check if OmniFocus is running',
-          isScriptError(result) ? result.details : undefined,
-          timer.toMetadata(),
-        ),
+        response: this.scriptErrorResponse('tasks', result, failureMessage, 'Check if OmniFocus is running', timer),
       };
     }
     return { ok: true, data: result.data };
@@ -1035,13 +1044,12 @@ PERFORMANCE:
       if (isFolderNotFoundError(result)) {
         return this.folderNotFoundResponse('tasks', result, timer);
       }
-      return createErrorResponseV2(
+      return this.scriptErrorResponse(
         'tasks',
-        'SCRIPT_ERROR',
+        result,
         'Failed to count tasks',
         'Check if OmniFocus is running and filters are valid',
-        isScriptError(result) ? result.details : undefined,
-        timer.toMetadata(),
+        timer,
       );
     }
 
@@ -1102,13 +1110,12 @@ PERFORMANCE:
     const result = await this.execJson(script, TASK_LIST_SCHEMA);
 
     if (!isScriptSuccess(result)) {
-      return createErrorResponseV2(
+      return this.scriptErrorResponse(
         'tasks',
-        'SCRIPT_ERROR',
+        result,
         `Failed to find task with ID: ${filter.id}`,
         'Verify the task ID is correct and the task exists',
-        isScriptError(result) ? result.details : undefined,
-        timer.toMetadata(),
+        timer,
       );
     }
 
@@ -1167,13 +1174,12 @@ PERFORMANCE:
     const result = await this.execJson(generated.script, ProjectByIdSchema);
 
     if (!isScriptSuccess(result)) {
-      return createErrorResponseV2(
+      return this.scriptErrorResponse(
         'projects',
-        'SCRIPT_ERROR',
+        result,
         `Failed to find project with ID: ${projectId}`,
         'Verify the project ID is correct and OmniFocus is running',
-        isScriptError(result) ? result.details : undefined,
-        timer.toMetadata(),
+        timer,
       );
     }
 
@@ -1274,13 +1280,12 @@ PERFORMANCE:
       if (isFolderNotFoundError(result)) {
         return this.folderNotFoundResponse(entityType, result, timer);
       }
-      return createErrorResponseV2(
+      return this.scriptErrorResponse(
         entityType,
-        'SCRIPT_ERROR',
-        (isScriptError(result) ? result.error : null) || `Failed to count ${entityType}`,
+        result,
+        `Failed to count ${entityType}`,
         'Check if OmniFocus is running',
-        isScriptError(result) ? result.details : undefined,
-        timer.toMetadata(),
+        timer,
       );
     }
     return this.buildCountOnlyResponse(entityType, extractPopulation(result.data), timer);
@@ -1420,13 +1425,12 @@ PERFORMANCE:
       if (isFolderNotFoundError(result)) {
         return this.folderNotFoundResponse('projects', result, timer);
       }
-      return createErrorResponseV2(
+      return this.scriptErrorResponse(
         'projects',
-        'SCRIPT_ERROR',
-        (isScriptError(result) ? result.error : null) || 'Failed to query projects',
+        result,
+        'Failed to query projects',
         'Check if OmniFocus is running',
-        isScriptError(result) ? result.details : undefined,
-        timer.toMetadata(),
+        timer,
       );
     }
 
@@ -1585,14 +1589,7 @@ PERFORMANCE:
     const result = await this.execJson(generatedScript.script, TAG_LIST_SCHEMA);
 
     if (!isScriptSuccess(result)) {
-      return createErrorResponseV2(
-        'tags',
-        'SCRIPT_ERROR',
-        (isScriptError(result) ? result.error : null) || 'Failed to list tags',
-        'Check OmniFocus is running',
-        isScriptError(result) ? result.details : undefined,
-        timer.toMetadata(),
-      );
+      return this.scriptErrorResponse('tags', result, 'Failed to list tags', 'Check OmniFocus is running', timer);
     }
 
     // Unwrap AST envelope: {ok: true, v: "ast", items: [...], summary: {...}}
@@ -1643,13 +1640,12 @@ PERFORMANCE:
       const result = await this.execJson(script, PERSPECTIVE_LIST_SCHEMA);
 
       if (!isScriptSuccess(result)) {
-        return createErrorResponseV2(
+        return this.scriptErrorResponse(
           'perspectives',
-          'SCRIPT_ERROR',
-          (isScriptError(result) ? result.error : null) || 'Failed to list perspectives',
+          result,
+          'Failed to list perspectives',
           'Check if OmniFocus is running',
-          isScriptError(result) ? result.details : undefined,
-          timer.toMetadata(),
+          timer,
         );
       }
 
@@ -1769,13 +1765,12 @@ PERFORMANCE:
     const result = await this.execJson(script, FolderListSchema);
 
     if (!isScriptSuccess(result)) {
-      return createErrorResponseV2(
+      return this.scriptErrorResponse(
         'folders',
-        'SCRIPT_ERROR',
-        (isScriptError(result) ? result.error : null) || 'Failed to query folders',
+        result,
+        'Failed to query folders',
         'Check if OmniFocus is running',
-        isScriptError(result) ? result.details : undefined,
-        timer.toMetadata(),
+        timer,
       );
     }
 

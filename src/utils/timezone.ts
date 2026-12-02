@@ -181,6 +181,21 @@ export function formatBoundForDisplay(value: string): string {
 }
 
 /**
+ * Default time applied to a date-only input, per field. One table feeds both the
+ * conversion and the invalid-date message, so the two cannot drift apart.
+ */
+// `convertTaskDates` in OmniFocusWriteTool.ts reads the `field` words in the invalid-date message
+// to name the failing field, so the defer and planned `field` strings must keep "defer" and "planned"
+// (and no other entry may contain either word).
+const DATE_ONLY_DEFAULTS = {
+  due: { time: '17:00:00', label: '5:00 PM', field: 'due dates' },
+  defer: { time: '08:00:00', label: '8:00 AM', field: 'defer dates' },
+  planned: { time: '12:00:00', label: '12:00 PM', field: 'planned dates' },
+  completion: { time: '12:00:00', label: '12:00 PM', field: 'completion dates' },
+  generic: { time: '12:00:00', label: '12:00 PM', field: 'dates with no field context' },
+} as const;
+
+/**
  * Convert a local date/time string to UTC ISO string
  * Handles the user's system timezone automatically
  *
@@ -200,9 +215,7 @@ export function localToUTC(
 
   if (!hasTime) {
     // Date only - use context-appropriate default time
-    const dueOrDefault = context === 'due' ? '17:00:00' : '12:00:00';
-    const defaultTime = context === 'defer' ? '08:00:00' : dueOrDefault;
-    dateStr = `${localDateStr}T${defaultTime}`;
+    dateStr = `${localDateStr}T${DATE_ONLY_DEFAULTS[context].time}`;
   } else {
     // Has time - ensure proper format
     dateStr = localDateStr.replace(' ', 'T');
@@ -218,7 +231,7 @@ export function localToUTC(
   if (isNaN(localDate.getTime())) {
     const tzInfo = getTimezoneInfo();
     throw new Error(
-      `Invalid date format: "${localDateStr}". Expected formats: "YYYY-MM-DD" or "YYYY-MM-DD HH:mm". Current timezone: ${tzInfo.timezone} (${tzInfo.offsetString}). Examples: "2024-01-15" (becomes midnight in ${tzInfo.timezone}) or "2024-01-15 14:30" (becomes 2:30 PM in ${tzInfo.timezone}).`,
+      `Invalid date format: "${localDateStr}". Expected formats: "YYYY-MM-DD" or "YYYY-MM-DD HH:mm". Current timezone: ${tzInfo.timezone} (${tzInfo.offsetString}). Examples: "2024-01-15" (a date without a time becomes ${DATE_ONLY_DEFAULTS[context].label} in ${tzInfo.timezone}, the default for ${DATE_ONLY_DEFAULTS[context].field}) or "2024-01-15 14:30" (becomes 2:30 PM in ${tzInfo.timezone}).`,
     );
   }
 

@@ -25,7 +25,9 @@ const logger = createLogger('omniautomation');
 export class OmniAutomationError extends Error {
   constructor(
     message: string,
-    public readonly details?: { script?: string; stderr?: string; code?: number },
+    // OMN-404: never `script`. These details reach the client in error responses, and the
+    // generated script is large and internal. The type forbids the key so no site can add it back.
+    public readonly details?: { stderr?: string; code?: number },
   ) {
     super(message);
     this.name = 'OmniAutomationError';
@@ -108,7 +110,6 @@ export class OmniAutomation {
     } catch (error) {
       if (error instanceof OmniAutomationError) {
         return createScriptError(error.message, SCRIPT_ERROR_CONTEXT.EXECUTION_ERROR, {
-          script: error.details?.script,
           stderr: error.details?.stderr,
         });
       }
@@ -180,7 +181,7 @@ export class OmniAutomation {
 
       proc.on('error', (error) => {
         logger.error('Script execution failed:', error);
-        reject(new OmniAutomationError('Failed to execute script', { script: wrappedScript, stderr: error.message }));
+        reject(new OmniAutomationError('Failed to execute script', { stderr: error.message }));
       });
 
       proc.on('close', (code: number | null, signal: string | null) => {
@@ -191,7 +192,6 @@ export class OmniAutomation {
 
           reject(
             new OmniAutomationError(message, {
-              script: wrappedScript,
               stderr,
               code: code ?? undefined,
             }),
@@ -236,7 +236,6 @@ export class OmniAutomation {
             // Looks like malformed JSON, treat as error
             reject(
               new OmniAutomationError('Invalid JSON response from script', {
-                script: wrappedScript,
                 stderr: trimmedOutput,
               }),
             );

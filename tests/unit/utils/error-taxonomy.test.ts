@@ -175,7 +175,6 @@ describe('Error Taxonomy System', () => {
 
     it('should categorize OmniAutomationError instances', () => {
       const omniError = new OmniAutomationError('Script execution failed', {
-        script: 'test script',
         stderr: 'error details',
       });
 

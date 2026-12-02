@@ -1293,7 +1293,8 @@ describe('OmniFocusReadTool', () => {
 
       expect(result.success).toBe(false);
       expect(result.error.code).toBe('SCRIPT_ERROR');
-      expect(result.error.message).toBe('JXA folder enumeration failed');
+      // OMN-404: handler context first, then the script's own text.
+      expect(result.error.message).toBe('Failed to query folders: JXA folder enumeration failed');
       expect(mockCache.set).not.toHaveBeenCalled();
     });
   });
