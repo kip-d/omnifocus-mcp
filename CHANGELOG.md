@@ -242,6 +242,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- **Projects list queries return every advertised field** (OMN-403, AUDIT #80) — `omnifocus_read` with
+  `type: "projects"` never returned `completionDate`, `folderId` or `defaultSingletonActionHolder` on a list, although
+  the schema advertised and accepted them and a by-id lookup returned them. A list now returns them when `fields` asks,
+  and `details: true` now includes `completionDate`. The default response is unchanged. The list script emitted a
+  second, hand-kept field list that lacked the three; the schema and the script now share one list.
 - **`smart_suggest` screens the whole population, then fetches the top N** (OMN-335 slice 3) — phase 1 scans every
   incomplete task with a 5-field projection and scores all of them; phase 2 fetches full rows for the selected ids.
   Previously it capped at `limit` in database order before scoring. `offset` now pages the ranked shortlist;

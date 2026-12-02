@@ -302,6 +302,10 @@ describe('OmniFocusReadTool', () => {
       expect(result.success).toBe(true);
       const proj = result.data.projects[0];
       expect(proj.completionDate).toBeInstanceOf(Date);
+      // AUDIT #80: the mocked row proves only the parse. This proves the script
+      // the handler built can emit the field at all.
+      const script = execJsonSpy.mock.calls[0][0] as string;
+      expect(script).toMatch(/\bcompletionDate\s*:/);
     });
 
     it('OMN-81: completionDate is included in details:true output', async () => {
@@ -320,6 +324,10 @@ describe('OmniFocusReadTool', () => {
       expect(result.success).toBe(true);
       const proj = result.data.projects[0];
       expect(proj.completionDate).toBeInstanceOf(Date);
+      // AUDIT #80: the mocked row proves only the parse. This proves the script
+      // the handler built can emit the field at all.
+      const script = execJsonSpy.mock.calls[0][0] as string;
+      expect(script).toMatch(/\bcompletionDate\s*:/);
     });
   });
 
