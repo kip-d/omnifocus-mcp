@@ -956,7 +956,7 @@ restructure, and a fix is cheaper before the move.
       drop the text; those at `:1237,1383,1548,1606,1732` keep it (`src/tools/unified/OmniFocusReadTool.ts:864-894`;
       `src/omnifocus/OmniAutomation.ts:186-199`). Fix: one `scriptErrorResponse(entity, result, …)` that always carries
       `result.error`; decide whether `details.script` belongs on the wire (#137). Size S. V: HOLDS; the text does reach
-      the failure log, only the client loses it. Fixed in this PR: one private `scriptErrorResponse` in the read tool
+      the failure log, only the client loses it. Fixed in #324: one private `scriptErrorResponse` in the read tool
       builds every read-handler script failure as `<context>: <result.error>` (codes unchanged), and decision a is
       applied at the source: `OmniAutomationError.details` no longer has a `script` field, so no site can attach the
       generated script (`stderr` stays).
