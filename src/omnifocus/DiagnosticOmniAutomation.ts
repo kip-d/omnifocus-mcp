@@ -50,10 +50,10 @@ export class DiagnosticOmniAutomation extends OmniAutomation {
 
     // OMN-321: same process-wide osascript queue as OmniAutomation — a
     // diagnostics call must not run alongside a tool's script.
-    return runSerialized(() => this.spawnDiagnostic<T>(script, wrappedScript), 'diagnostic osascript');
+    return runSerialized(() => this.spawnDiagnostic<T>(wrappedScript), 'diagnostic osascript');
   }
 
-  private spawnDiagnostic<T>(script: string, wrappedScript: string): Promise<T> {
+  private spawnDiagnostic<T>(wrappedScript: string): Promise<T> {
     return new Promise((resolve, reject) => {
       const startedAt = Date.now();
       const proc = spawn('osascript', ['-l', 'JavaScript'], {
@@ -77,7 +77,7 @@ export class DiagnosticOmniAutomation extends OmniAutomation {
 
       proc.on('error', (error) => {
         this.log('Process error', { error: error.message });
-        reject(new OmniAutomationError('Failed to execute script', { script, stderr: error.message }));
+        reject(new OmniAutomationError('Failed to execute script', { stderr: error.message }));
       });
 
       proc.on('close', (code: number | null, signal: string | null) => {
@@ -89,7 +89,6 @@ export class DiagnosticOmniAutomation extends OmniAutomation {
           this.log('Script execution failed', { code, signal, stderr });
           reject(
             new OmniAutomationError(message, {
-              script,
               stderr,
               code: code ?? undefined,
             }),
@@ -137,7 +136,7 @@ export class DiagnosticOmniAutomation extends OmniAutomation {
           });
 
           if (trimmedOutput.includes('{') || trimmedOutput.includes('[')) {
-            reject(new OmniAutomationError('Invalid JSON response from script', { script, stderr: trimmedOutput }));
+            reject(new OmniAutomationError('Invalid JSON response from script', { stderr: trimmedOutput }));
           } else {
             resolve(trimmedOutput as T);
           }

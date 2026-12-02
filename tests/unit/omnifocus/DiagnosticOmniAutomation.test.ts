@@ -54,3 +54,46 @@ describe('DiagnosticOmniAutomation shares the osascript queue (OMN-321)', () => 
     await expect(pDiag).resolves.toEqual({ kind: 'diag' });
   });
 });
+
+/** OMN-404: the diagnostic executor's rejections carry stderr/code, never the script text. */
+describe('DiagnosticOmniAutomation error details never carry the script (OMN-404)', () => {
+  const MARKER = 'DIAG_SECRET_SCRIPT_MARKER';
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const rejection = async (drive: (p: ReturnType<typeof makeMockProcess>) => void) => {
+    const proc = makeMockProcess();
+    vi.mocked(spawn).mockReturnValueOnce(proc as any);
+    const pending = new DiagnosticOmniAutomation(100000, 1000).execute(`JSON.stringify("${MARKER}")`);
+    const captured = pending.then(
+      () => {
+        throw new Error('expected rejection');
+      },
+      (e: { details?: Record<string, unknown> }) => e,
+    );
+    await new Promise((r) => setImmediate(r));
+    const sent = String(proc.stdin.write.mock.calls[0]?.[0] ?? '');
+    expect(sent).toContain(MARKER); // the script really was sent
+    drive(proc);
+    const err = await captured;
+    return { details: err.details ?? {}, sent };
+  };
+
+  it.each([
+    [
+      'non-zero exit',
+      (p: ReturnType<typeof makeMockProcess>) => (p.stderr.emit('data', 'boom'), p.emit('close', 1, null)),
+    ],
+    ['spawn error', (p: ReturnType<typeof makeMockProcess>) => p.emit('error', new Error('spawn ENOENT'))],
+    [
+      'malformed JSON',
+      (p: ReturnType<typeof makeMockProcess>) => (p.stdout.emit('data', '{not json'), p.emit('close', 0, null)),
+    ],
+  ])('%s: no script key, no script text', async (_name, drive) => {
+    const { details } = await rejection(drive);
+    expect('script' in details).toBe(false);
+    expect(JSON.stringify(details)).not.toContain(MARKER);
+  });
+});
