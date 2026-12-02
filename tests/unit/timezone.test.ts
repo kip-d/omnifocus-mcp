@@ -227,6 +227,12 @@ describe('localToUTC invalid-date message (OMN-409, AUDIT #91)', () => {
     expect(messageFor('generic')).toContain('12:00 PM');
   });
 
+  it('keeps the field words convertTaskDates matches on', () => {
+    expect(messageFor('defer')).toContain('defer');
+    expect(messageFor('planned')).toContain('planned');
+    for (const w of ['defer', 'planned']) expect(messageFor('due')).not.toContain(w);
+  });
+
   it('keeps accepted formats and the timezone', () => {
     const msg = messageFor('due');
     expect(msg).toContain('"YYYY-MM-DD" or "YYYY-MM-DD HH:mm"');

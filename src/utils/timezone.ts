@@ -184,6 +184,9 @@ export function formatBoundForDisplay(value: string): string {
  * Default time applied to a date-only input, per field. One table feeds both the
  * conversion and the invalid-date message, so the two cannot drift apart.
  */
+// `convertTaskDates` in OmniFocusWriteTool.ts reads the `field` words in the invalid-date message
+// to name the failing field, so the defer and planned `field` strings must keep "defer" and "planned"
+// (and no other entry may contain either word).
 const DATE_ONLY_DEFAULTS = {
   due: { time: '17:00:00', label: '5:00 PM', field: 'due dates' },
   defer: { time: '08:00:00', label: '8:00 AM', field: 'defer dates' },

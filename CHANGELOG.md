@@ -247,8 +247,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   `src/utils/error-recovery.ts` and `src/tools/base.ts` set `support@omnifocus.com` and `docs.omnifocus.com` links, a
   domain the Omni Group owns. They are gone and `src/` no longer mentions that domain. The invalid-date message from
   `localToUTC` now names the real default time for the field (5:00 PM due, 8:00 AM defer, 12:00 PM planned and
-  completion) instead of saying midnight. No client sees either change today: nothing copies those fields to a response,
-  and the schema's calendar check rejects every input that would reach the date message.
+  completion) instead of saying midnight, which also lets the create path name `deferDate` or `plannedDate` as the
+  failing field instead of always `dueDate`. No client sees either change today: nothing copies those fields to a
+  response, and the schema's calendar check rejects every input that would reach the date message.
 - **Projects list queries return every advertised field** (OMN-403, AUDIT #80) — `omnifocus_read` with
   `type: "projects"` never returned `completionDate`, `folderId` or `defaultSingletonActionHolder` on a list, although
   the schema advertised and accepted them and a by-id lookup returned them. A list now returns them when `fields` asks,

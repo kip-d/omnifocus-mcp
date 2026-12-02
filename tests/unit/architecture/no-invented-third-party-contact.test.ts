@@ -18,10 +18,20 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
+const DOMAIN_RE = /omnifocus\.com\b/i;
+
 describe('no invented third-party contact (OMN-409)', () => {
   it('no file under src/ mentions omnifocus.com', () => {
-    const hits = walk(SRC).filter((f) => /omnifocus\.com/i.test(readFileSync(f, 'utf8')));
+    const files = walk(SRC);
+    expect(files.length).toBeGreaterThan(50);
+    const hits = files.filter((f) => DOMAIN_RE.test(readFileSync(f, 'utf8')));
     expect(hits.map((f) => path.relative(SRC, f))).toEqual([]);
+  });
+
+  it('the domain pattern matches domains and not identifiers', () => {
+    expect(DOMAIN_RE.test('omnifocus.completedTasks')).toBe(false);
+    expect(DOMAIN_RE.test('support@omnifocus.com')).toBe(true);
+    expect(DOMAIN_RE.test('https://docs.omnifocus.com/x')).toBe(true);
   });
 
   it('taxonomy internal-error branch returns no support_contact and no documentation link', () => {
