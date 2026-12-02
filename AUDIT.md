@@ -1287,8 +1287,7 @@ restructure, and a fix is cheaper before the move.
       - The screen-and-evidence envelope built twice (`waiting_for` inline, `clarify_candidates` extracted).
       - `date-extraction.ts` re-implements `formatLocalDay` (#26).
       - Fix: one snippet per rule in `scripts/shared/`, the script emitting per-row status so the handler loop goes.
-        About −200 lines; fixes #86. Wire: day counts, `deadline_health.items.bunched_dates`, `available_tasks` and
-        inferred frequencies can change (#137); A11 needs a live check. Size M. V: HOLDS with corrections folded in.
+        About −200 lines; fixes #86. Wire: day counts, `available_tasks` and inferred frequencies can change (#137) (`deadline_health.items.bunched_dates` is already gone, removed in #322); A11 needs a live check. Size M. V: HOLDS with corrections folded in.
 
 - [ ] 115. Query-compiler and mode repetition:
 

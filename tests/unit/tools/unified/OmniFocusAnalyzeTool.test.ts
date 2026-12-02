@@ -2477,8 +2477,9 @@ describe('OmniFocusAnalyzeTool', () => {
       expect(never).not.toContain('r3');
     });
 
-    // OMN-351: the bunching insights keyed days off the UTC ISO string (OMN-410
-    // later removed bunching from deadline_health), so a due at 17:00 PDT (00:00Z next day) landed on the NEXT calendar day.
+    // OMN-351: bunching keyed days off the UTC ISO string, so a due at 17:00 PDT (00:00Z next day)
+    // landed on the NEXT calendar day. OMN-410 later removed bunching from deadline_health, so only
+    // due_date_bunching is checked here.
     describe('due_date_bunching keys use the local calendar day (OMN-351)', () => {
       const savedTZ = process.env.TZ;
       beforeEach(() => {
@@ -2529,6 +2530,28 @@ describe('OmniFocusAnalyzeTool', () => {
         expect(res.data.deadline_health.recommendation).toBe('9 tasks are overdue. Prioritize or reschedule them.');
       });
 
+      it('due_date_bunching reports the bunched date when requested together with deadline_health (9 tasks > fixed threshold 8)', async () => {
+        mockEveningDues();
+        const res: any = await tool.execute({
+          analysis: { type: 'pattern_analysis', params: { insights: ['deadline_health', 'due_date_bunching'] } },
+        });
+        const bunched = res.data.due_date_bunching.items.bunched_dates as Array<{ date: string }>;
+        expect(bunched.map((d) => d.date)).toEqual(['2026-09-25']);
+      });
+
+      it('due_date_bunching.bunched_dates', async () => {
+        mockEveningDues();
+        const res: any = await tool.execute({
+          analysis: { type: 'pattern_analysis', params: { insights: ['due_date_bunching'] } },
+        });
+        const bunched = res.data.due_date_bunching.items.bunched_dates as Array<{ date: string }>;
+        expect(bunched.map((d) => d.date)).toEqual(['2026-09-25']);
+        expect(JSON.stringify(res.data.due_date_bunching)).toContain('2026-09-25');
+        expect(JSON.stringify(res.data.due_date_bunching)).not.toContain('2026-09-26');
+      });
+    });
+
+    describe('deadline_health recommendation (OMN-410)', () => {
       // The recommendation states the overdue count at every size. The advice sentence is added
       // only above the existing threshold of 5, which also drives nothing else (severity and
       // count come from the overdue list itself).
@@ -2563,26 +2586,6 @@ describe('OmniFocusAnalyzeTool', () => {
         });
         expect(res.data.deadline_health.items.overdue_count).toBe(n);
         expect(res.data.deadline_health.recommendation).toBe(expected);
-      });
-
-      it('due_date_bunching still reports the bunched date (surviving detector, default threshold 8 < 9 tasks)', async () => {
-        mockEveningDues();
-        const res: any = await tool.execute({
-          analysis: { type: 'pattern_analysis', params: { insights: ['deadline_health', 'due_date_bunching'] } },
-        });
-        const bunched = res.data.due_date_bunching.items.bunched_dates as Array<{ date: string }>;
-        expect(bunched.map((d) => d.date)).toEqual(['2026-09-25']);
-      });
-
-      it('due_date_bunching.bunched_dates', async () => {
-        mockEveningDues();
-        const res: any = await tool.execute({
-          analysis: { type: 'pattern_analysis', params: { insights: ['due_date_bunching'] } },
-        });
-        const bunched = res.data.due_date_bunching.items.bunched_dates as Array<{ date: string }>;
-        expect(bunched.map((d) => d.date)).toEqual(['2026-09-25']);
-        expect(JSON.stringify(res.data.due_date_bunching)).toContain('2026-09-25');
-        expect(JSON.stringify(res.data.due_date_bunching)).not.toContain('2026-09-26');
       });
     });
 

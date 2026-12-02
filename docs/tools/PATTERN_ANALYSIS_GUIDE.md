@@ -288,6 +288,41 @@ Identifies projects that need review attention.
 }
 ```
 
+### 8. Due Date Bunching (`due_date_bunching`)
+
+Finds days that carry too many due tasks. A day is bunched when more than 8 incomplete tasks are due on it, counted by
+local calendar day. The threshold is fixed; a client cannot set it. This is the only bunching detector:
+`deadline_health` no longer reports bunching.
+
+**Example Request:**
+
+```javascript
+omnifocus_analyze({
+  analysis: {
+    type: 'pattern_analysis',
+    params: { insights: ['due_date_bunching'] },
+  },
+});
+```
+
+**Example Response** (the insight object, found at `data.due_date_bunching`):
+
+```json
+{
+  "type": "due_date_bunching",
+  "severity": "info",
+  "count": 1,
+  "items": {
+    "bunched_dates": [{ "date": "2026-07-17", "taskCount": 11, "projects": ["Office Move", "Budget"] }],
+    "average_tasks_per_day": 1.8,
+    "peak_day": { "date": "2026-07-17", "count": 11 }
+  },
+  "recommendation": "1 day(s) have excessive task loads (>8 tasks). Consider redistributing 11 tasks across more days."
+}
+```
+
+`peak_day` is reported whether or not any day is bunched; read `bunched_dates` to know.
+
 ## Options
 
 The internal `PatternAnalysisTool` uses these defaults (not directly configurable via the unified API):

@@ -208,11 +208,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - **`deadline_health` no longer reports bunching (response change)** (OMN-410, AUDIT #114) — `pattern_analysis`
   `deadline_health.items.bunched_dates` and the recommendation sentence "N dates have 5+ tasks due…" are gone. The
-  detector disagreed with `due_date_bunching` on the same scan (`> 5` vs the configurable `> 8`); use
-  `due_date_bunching` for bunching. `deadline_health` `count` and `severity` depend only on overdue tasks and are
-  unchanged. The recommendation now states the overdue count at every size: "No overdue tasks.", "1 task is overdue.",
-  "4 tasks are overdue."; above 5 it adds "Prioritize or reschedule them." as before. With 5 or fewer overdue it used to
-  say "Deadline distribution looks manageable."
+  detector disagreed with `due_date_bunching` on the same scan; request the `due_date_bunching` insight for bunching. It
+  is not a drop-in replacement: it flags a day with more than 8 tasks where the removed detector used more than 5 (both
+  fixed, neither client-settable), and its entries are `{date, taskCount, projects}` where the removed ones were
+  `{date, task_count}`. No guided-review mode requests `due_date_bunching`, so the guided review's `pattern_analysis`
+  call no longer returns bunching data (OMN-426 adds it back). `deadline_health` `count` and `severity` depend only on
+  overdue tasks and are unchanged. The recommendation now states the overdue count at every size: "No overdue tasks.",
+  "1 task is overdue.", "4 tasks are overdue."; above 5 it adds "Prioritize or reschedule them." as before. With 5 or
+  fewer overdue and no bunched dates it used to say "Deadline distribution looks manageable."
 
 - **BREAKING: `omnifocus_read type:"export"` removed entirely** (OMN-193) — the export query type and all its parameters
   (`exportType`, `format`, `exportFields`, `outputDirectory`, `includeCompleted`) are gone, along with the parallel
