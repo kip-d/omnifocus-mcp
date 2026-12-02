@@ -2090,8 +2090,8 @@ export function buildTaskCountScript(filter: TaskFilter = {}, options: TaskCount
   // Check if the filter needs tags - only fetch tags if the filter uses them
   const needsTags = filterCode.predicate.includes('taskTags');
 
-  // OMN-407: the count resolves a project NAME through the same preamble as the list path
-  // (`__projectTarget_0`, first live match), so it reports the same ambiguity.
+  // OMN-407: the count resolves every project NAME through the same preamble as the list path
+  // (each `__projectTarget_N`, first live match each), so it reports the same ambiguity.
   const projectTargetCount = filterCode.projectTargetCount ?? 0;
   const warningsBlock = generateWarningsBlock(projectTargetCount);
   const warningsMetadata = generateWarningsMetadata(projectTargetCount);

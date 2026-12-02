@@ -9,6 +9,8 @@ import { describe, it, expect } from 'vitest';
 import vm from 'node:vm';
 import { buildListTasksScriptV4 } from '../../../../src/omnifocus/scripts/tasks/list-tasks-ast.js';
 import { buildFilteredTasksScript, buildTaskCountScript } from '../../../../src/contracts/ast/script-builder.js';
+import { QueryCompiler } from '../../../../src/tools/unified/compilers/QueryCompiler.js';
+import type { ReadInput } from '../../../../src/tools/unified/schemas/read-schema.js';
 import { TaskListMetadataSchema, CountResultSchema } from '../../../../src/omnifocus/response-schemas/read.js';
 
 const Status = { Active: 'Active', Done: 'Done', Dropped: 'Dropped', OnHold: 'OnHold' };
@@ -33,6 +35,7 @@ function task(id: string, containingProject: unknown) {
     id: { primaryKey: id },
     name: `task ${id}`,
     completed: false,
+    flagged: false,
     taskStatus: 'Available',
     containingProject,
     tags: [],
@@ -272,4 +275,45 @@ describe('OMN-407: project filters inside OR branches', () => {
     expect('warnings' in out.metadata).toBe(false);
     expect('duplicateProjects' in out.metadata).toBe(false);
   });
+});
+
+// End to end: the client's `filters.OR` goes through QueryCompiler (which rewrites it to orBranches)
+// into the real generated list and count scripts.
+describe('OMN-407: filters.OR through QueryCompiler into the generated scripts', () => {
+  const sentence = (name: string, n: number) =>
+    `Multiple projects named "${name}" found (${n} total). The filter uses the first match only. Use project ID to target a specific one.`;
+  const m1 = project('p1', 'Miscellaneous', folder('Work'));
+  const m2 = project('p2', 'Miscellaneous', folder('Home', folder('Personal')));
+  const u = project('p3', 'Unique One');
+  const projs = [m1, m2, u];
+  const group = [
+    { id: 'p1', name: 'Miscellaneous', folderPath: 'Work' },
+    { id: 'p2', name: 'Miscellaneous', folderPath: 'Personal/Home' },
+  ];
+  const compileFilters = (filters: Record<string, unknown>, countOnly = false) => {
+    const input: ReadInput = {
+      query: { type: 'tasks', filters, ...(countOnly ? { countOnly: true } : {}) },
+    } as ReadInput;
+    const compiled = new QueryCompiler().compile(input);
+    if (compiled.type !== 'tasks') throw new Error('expected a tasks query');
+    return compiled.filters;
+  };
+  const taskRows = [task('t1', m1), task('t2', m2), task('t3', u)];
+
+  const shapes: Array<[string, Record<string, unknown>]> = [
+    ['unique first, ambiguous second', { OR: [{ project: 'Unique One' }, { project: 'Miscellaneous' }] }],
+    ['ambiguous beside a non-project branch', { OR: [{ project: 'Miscellaneous' }, { flagged: true }] }],
+  ];
+  for (const [label, filters] of shapes) {
+    it(`list: ${label}`, () => {
+      const out = run(buildListTasksScriptV4({ filter: compileFilters(filters), fields: ['id'] }), projs, taskRows);
+      expect(out.metadata.warnings).toEqual([sentence('Miscellaneous', 2)]);
+      expect(out.metadata.duplicateProjects).toEqual(group);
+    });
+    it(`count: ${label}`, () => {
+      const out = run(buildTaskCountScript(compileFilters(filters, true)).script, projs, taskRows);
+      expect(out.warnings).toEqual([sentence('Miscellaneous', 2)]);
+      expect(out.duplicateProjects).toEqual(group);
+    });
+  }
 });
