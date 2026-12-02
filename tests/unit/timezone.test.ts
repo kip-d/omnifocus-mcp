@@ -198,3 +198,38 @@ describe('Date Handling and Timezone Utilities', () => {
     });
   });
 });
+
+describe('localToUTC invalid-date message (OMN-409, AUDIT #91)', () => {
+  const messageFor = (ctx: 'due' | 'defer' | 'planned' | 'completion' | 'generic') => {
+    try {
+      localToUTC('not-a-date', ctx);
+    } catch (e) {
+      return (e as Error).message;
+    }
+    throw new Error('expected localToUTC to throw');
+  };
+  const localHour = (iso: string) => new Date(iso).getHours();
+
+  it('never claims a date-only input becomes midnight', () => {
+    for (const ctx of ['due', 'defer', 'planned', 'completion', 'generic'] as const) {
+      expect(messageFor(ctx)).not.toMatch(/midnight/i);
+    }
+  });
+
+  it('names the default time the code actually applies, per field', () => {
+    expect(messageFor('due')).toContain('5:00 PM');
+    expect(localHour(localToUTC('2024-01-15', 'due'))).toBe(17);
+    expect(messageFor('defer')).toContain('8:00 AM');
+    expect(localHour(localToUTC('2024-01-15', 'defer'))).toBe(8);
+    expect(messageFor('planned')).toContain('12:00 PM');
+    expect(localHour(localToUTC('2024-01-15', 'planned'))).toBe(12);
+    expect(messageFor('completion')).toContain('12:00 PM');
+    expect(messageFor('generic')).toContain('12:00 PM');
+  });
+
+  it('keeps accepted formats and the timezone', () => {
+    const msg = messageFor('due');
+    expect(msg).toContain('"YYYY-MM-DD" or "YYYY-MM-DD HH:mm"');
+    expect(msg).toContain('Current timezone:');
+  });
+});
