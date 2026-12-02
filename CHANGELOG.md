@@ -37,6 +37,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 
+- **Guided review requests `due_date_bunching` in `standard` and `deep`** (OMN-426, corrects #322) — removing bunching
+  from `deadline_health` left the guided review's `pattern_analysis` call with no bunching data. The `guided_review`
+  prompt and `workflow-guided-review.md` now add `due_date_bunching` to that same call (no extra call) and tell the
+  model to state each bunched day after the `deadline_health` queue and offer to list that day's tasks. It is read, not
+  walked: a bunched day takes no decision outcome and no log line. A bunched day in the past is reported as overdue work
+  to reschedule across several days. `quick` does not request it. `PATTERN_ANALYSIS_GUIDE.md`'s overview and the skill's
+  `interpreting-results.md` now name `due_date_bunching` as the source of bunching.
 - **A failed script error names its cause and no longer ships the generated script** (OMN-404, AUDIT #81) — every
   `omnifocus_read` handler that runs a script now writes `"<what failed>: <the script's own error>"` into
   `error.message` (for example `Failed to get tasks (mode: today): Script timed out after 120000ms (signal SIGTERM)`);
@@ -218,10 +225,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   is not a drop-in replacement: it flags a day with more than 8 tasks where the removed detector used more than 5 (both
   fixed, neither client-settable), and its entries are `{date, taskCount, projects}` where the removed ones were
   `{date, task_count}`. No guided-review mode requests `due_date_bunching`, so the guided review's `pattern_analysis`
-  call no longer returns bunching data (OMN-426 adds it back). `deadline_health` `count` and `severity` depend only on
-  overdue tasks and are unchanged. The recommendation now states the overdue count at every size: "No overdue tasks.",
-  "1 task is overdue.", "4 tasks are overdue."; above 5 it adds "Prioritize or reschedule them." as before. With 5 or
-  fewer overdue and no bunched dates it used to say "Deadline distribution looks manageable."
+  call stopped returning bunching data; OMN-426 adds the request to `standard` and `deep`. `deadline_health` `count` and
+  `severity` depend only on overdue tasks and are unchanged. The recommendation now states the overdue count at every
+  size: "No overdue tasks.", "1 task is overdue.", "4 tasks are overdue."; above 5 it adds "Prioritize or reschedule
+  them." as before. With 5 or fewer overdue and no bunched dates it used to say "Deadline distribution looks
+  manageable."
 
 - **BREAKING: `omnifocus_read type:"export"` removed entirely** (OMN-193) — the export query type and all its parameters
   (`exportType`, `format`, `exportFields`, `outputDirectory`, `includeCompleted`) are gone, along with the parallel

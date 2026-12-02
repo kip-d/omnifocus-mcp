@@ -21,6 +21,7 @@ omnifocus_analyze({ analysis: { type: "manage_reviews", params: { operation: "li
 omnifocus_analyze({ analysis: { type: "pattern_analysis", params: { insights: [
   "missing_next_actions", "deadline_health", "waiting_for"            // quick
   , "dormant_projects", "onhold_reactivation", "sequential_blocked_far", "wip_limits" // + standard
+  , "due_date_bunching"                                                // + standard, read only (see below)
   , "clarify_candidates", "review_gaps"                               // + deep
 ] } } })
 ```
@@ -38,6 +39,17 @@ Where each queue's items live in the `pattern_analysis` response:
 | wip_limits             | `data.wip_limits.items.projects_over_limit[]`                                                           | "N available actions at once"                                                            |
 | clarify_candidates     | `data.clarify_candidates.items.candidates[]`                                                            | screen reasons — judge from evidence                                                     |
 | review_gaps            | `data.review_gaps.items.never_reviewed[]` / `.overdue[]`                                                | "never reviewed" / "review overdue"                                                      |
+
+**Read, not walked — `due_date_bunching` (`standard` and `deep`).** After the `deadline_health` queue, state each day in
+`data.due_date_bunching.items.bunched_dates[]` `{date, taskCount, projects}` as "11 tasks due on 2026-07-17" and offer
+to list that day's tasks:
+`omnifocus_read({ query: { type: "tasks", filters: { dueDate: { between: ["<date>", "<date>"] } } } })`. A day is
+bunched when more than 8 incomplete tasks are due on it; the threshold is fixed. The detector counts every incomplete
+task with a due date, past days included. A date in the past means those tasks are overdue together (the
+`deadline_health` queue samples them): say so, and if they get new dates, spread them over several days. A bunched day
+is not a decision item: it takes no outcome and no log line. If the list is empty, say nothing about bunching.
+`deadline_health` no longer reports bunching, so this is the only source. `quick` does not request it: its population is
+today's review slice, and bunching is database-wide.
 
 **Quick mode population:** keep only items whose project id appears in `list_for_review`'s `data.projects[]` with
 `reviewStatus` of `overdue` or `due_today`. If that slice is empty, say so and offer `standard`.
