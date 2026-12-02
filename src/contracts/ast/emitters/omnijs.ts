@@ -20,6 +20,11 @@ export interface EmitResult {
   preamble: string;
   /** The filter predicate expression */
   predicate: string;
+  /**
+   * OMN-407: how many `__projectTarget_N` variables (N = 0..count-1) the preamble defines, one per
+   * `project` comparison. Set by emitOmniJS on the final result only, and only when > 0.
+   */
+  projectTargetCount?: number;
 }
 
 /**
@@ -211,7 +216,8 @@ export function emitOmniJS(ast: FilterNode): EmitResult {
     return { preamble, predicate };
   }
 
-  return emitNode(ast);
+  const emitted = emitNode(ast);
+  return projectCounter > 0 ? { ...emitted, projectTargetCount: projectCounter } : emitted;
 }
 
 function emitTagComparison(operator: ComparisonOperator, tags: string[]): string {

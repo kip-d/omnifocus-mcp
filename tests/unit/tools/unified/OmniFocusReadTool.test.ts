@@ -2915,7 +2915,7 @@ describe('OmniFocusReadTool', () => {
   // `warnings`), on every route that resolves a project name.
   describe('OMN-407: duplicate project-name warnings reach the client', () => {
     const WARNING =
-      'Multiple projects named Miscellaneous found (2 total). Showing tasks from the first match. Use project ID to target a specific one.';
+      'Multiple projects named "Miscellaneous" found (2 total). The filter uses the first match only. Use project ID to target a specific one.';
     const DUPES = [
       { id: 'p1', name: 'Miscellaneous', folderPath: 'Work' },
       { id: 'p2', name: 'Miscellaneous', folderPath: 'Personal/Home' },
@@ -2973,7 +2973,7 @@ describe('OmniFocusReadTool', () => {
           count: 7,
           optimization: 'omnijs_count_no_tags',
           filter_description: 'project = Miscellaneous',
-          warnings: [WARNING.replace('Showing', 'Counting')],
+          warnings: [WARNING],
           duplicateProjects: DUPES,
         },
       } satisfies ScriptResult);
@@ -2984,7 +2984,7 @@ describe('OmniFocusReadTool', () => {
 
       expect(result.success).toBe(true);
       expect(result.metadata.total_count).toBe(7);
-      expect(result.data.warnings).toEqual([WARNING.replace('Showing', 'Counting')]);
+      expect(result.data.warnings).toEqual([WARNING]);
       expect(result.data.duplicateProjects).toEqual(DUPES);
     });
 
@@ -3000,6 +3000,34 @@ describe('OmniFocusReadTool', () => {
 
       expect(JSON.stringify(result.data)).not.toContain('warnings');
       expect(JSON.stringify(result.data)).not.toContain('duplicateProjects');
+    });
+
+    it('OR-branch project filter: list and countOnly carry the script-reported warning', async () => {
+      execJsonSpy.mockResolvedValueOnce({
+        success: true,
+        data: { tasks: [], metadata: listMetadata({ warnings: [WARNING], duplicateProjects: DUPES }) },
+      } satisfies ScriptResult);
+      const list = (await tool.execute({
+        query: { type: 'tasks', filters: { OR: [{ project: 'Miscellaneous' }, { flagged: true }] } },
+      })) as any;
+      expect(list.data.warnings).toEqual([WARNING]);
+      expect(list.data.duplicateProjects).toEqual(DUPES);
+
+      execJsonSpy.mockResolvedValueOnce({
+        success: true,
+        data: {
+          count: 4,
+          optimization: 'omnijs_count_no_tags',
+          filter_description: 'x',
+          warnings: [WARNING],
+          duplicateProjects: DUPES,
+        },
+      } satisfies ScriptResult);
+      const count = (await tool.execute({
+        query: { type: 'tasks', filters: { OR: [{ project: 'Miscellaneous' }, { flagged: true }] }, countOnly: true },
+      })) as any;
+      expect(count.data.warnings).toEqual([WARNING]);
+      expect(count.data.duplicateProjects).toEqual(DUPES);
     });
 
     it('smart_suggest: phase-1 warning reaches the client', async () => {

@@ -11,9 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - **Duplicate-project-name warning on tasks reads** (OMN-407, AUDIT #88) — a tasks query whose `filters.project` names
   several projects (live ones preferred; dropped or completed only when no live project has the name) now returns
-  `data.warnings` and `data.duplicateProjects` (`[{id, name, folderPath}]`), on list and `countOnly` queries alike. Rows
-  come from the first match, `duplicateProjects[0]`; use the project id to target another. Both keys are absent when the
-  name is unique.
+  `data.warnings` (one per ambiguous name) and `data.duplicateProjects` (`[{id, name, folderPath}]`), on list and
+  `countOnly` queries alike, including a `project` filter inside an `OR` branch. The filter uses the first match; for
+  each ambiguous name, the first entry listed for it is the project used. Both keys are absent when no name is
+  ambiguous.
 - **`guided_review` MCP prompt + `workflow-guided-review.md` skill reference** (OMN-313) — "N decisions, one at a time"
   over the detectors that already exist (`missing_next_actions`, `deadline_health`, `waiting_for`, `dormant_projects`,
   `wip_limits`, `clarify_candidates`, `review_gaps`) and batched `manage_reviews`. Modes quick / standard / deep; a

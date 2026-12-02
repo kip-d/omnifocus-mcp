@@ -77,7 +77,9 @@ describe('OMN-407: duplicate project-name warnings (list path)', () => {
       const out = run(script, all, tasks);
       expect(out.error).toBeUndefined();
       expect(out.metadata.warnings).toHaveLength(1);
-      expect(out.metadata.warnings[0]).toContain('Multiple projects named Miscellaneous found (2 total)');
+      expect(out.metadata.warnings[0]).toBe(
+        'Multiple projects named "Miscellaneous" found (2 total). The filter uses the first match only. Use project ID to target a specific one.',
+      );
       expect(out.metadata.duplicateProjects).toEqual([
         { id: 'p1', name: 'Miscellaneous', folderPath: 'Work' },
         { id: 'p2', name: 'Miscellaneous', folderPath: 'Personal/Home' },
@@ -178,7 +180,9 @@ describe('OMN-407: duplicate project-name warnings (count path)', () => {
     const out = run(buildTaskCountScript({ project: 'Miscellaneous' }).script, all, tasks);
     expect(out.error).toBeUndefined();
     expect(out.count).toBe(1);
-    expect(out.warnings[0]).toContain('Multiple projects named Miscellaneous found (2 total)');
+    expect(out.warnings[0]).toBe(
+      'Multiple projects named "Miscellaneous" found (2 total). The filter uses the first match only. Use project ID to target a specific one.',
+    );
     expect(out.duplicateProjects).toHaveLength(2);
     expect(CountResultSchema.safeParse(out).success).toBe(true);
   });
@@ -188,5 +192,84 @@ describe('OMN-407: duplicate project-name warnings (count path)', () => {
     expect('warnings' in out).toBe(false);
     expect('duplicateProjects' in out).toBe(false);
     expect(CountResultSchema.safeParse(out).success).toBe(true);
+  });
+});
+
+// Project filters that are NOT the single top-level one: each `project` comparison gets its own
+// `__projectTarget_N`, and every target must be checked, named from its own matches.
+describe('OMN-407: project filters inside OR branches', () => {
+  const sentence = (name: string, n: number) =>
+    `Multiple projects named "${name}" found (${n} total). The filter uses the first match only. Use project ID to target a specific one.`;
+  const someday = project('p4', 'Someday/Maybe');
+  const misc3 = project('p5', 'Miscellaneous');
+  const dbl = [project('d1', 'Dup', folder('A')), project('d2', 'Dup', folder('B'))];
+  const projects = [...all, someday, misc3, ...dbl];
+  const entry = (p: ReturnType<typeof project>) => ({
+    id: p.id.primaryKey,
+    name: p.name,
+    folderPath: p.parentFolder ? (p.parentFolder as StubFolder).name : null,
+  });
+  const miscGroup = [misc1, misc2, misc3].map((p) => ({
+    id: p.id.primaryKey,
+    name: p.name,
+    folderPath: p === misc1 ? 'Work' : p === misc2 ? 'Personal/Home' : null,
+  }));
+  const dupGroup = dbl.map(entry);
+
+  const listOut = (filter: Record<string, unknown>) =>
+    run(buildListTasksScriptV4({ filter, fields: ['id'] }), projects, []);
+  const countOut = (filter: Record<string, unknown>) => run(buildTaskCountScript(filter).script, projects, []);
+
+  const cases: Array<[string, Record<string, unknown>, string[], unknown[]]> = [
+    [
+      'ambiguous name in an OR branch beside a non-project branch (name never empty)',
+      { orBranches: [{ project: 'Miscellaneous' }, { flagged: true }] },
+      [sentence('Miscellaneous', 3)],
+      miscGroup,
+    ],
+    [
+      'unique name first, ambiguous name second',
+      { orBranches: [{ project: 'Someday/Maybe' }, { project: 'Miscellaneous' }] },
+      [sentence('Miscellaneous', 3)],
+      miscGroup,
+    ],
+    [
+      'two different ambiguous names: two warnings, groups in target order',
+      { orBranches: [{ project: 'Miscellaneous' }, { project: 'Dup' }] },
+      [sentence('Miscellaneous', 3), sentence('Dup', 2)],
+      [...miscGroup, ...dupGroup],
+    ],
+    [
+      'the same ambiguous name in two OR branches: one warning, no repeated entries',
+      { orBranches: [{ project: 'Miscellaneous' }, { project: 'Miscellaneous', flagged: true }] },
+      [sentence('Miscellaneous', 3)],
+      miscGroup,
+    ],
+  ];
+
+  for (const [label, filter, warnings, dupes] of cases) {
+    it(`list: ${label}`, () => {
+      const out = listOut(filter);
+      expect(out.error).toBeUndefined();
+      expect(out.metadata.warnings).toEqual(warnings);
+      expect(out.metadata.duplicateProjects).toEqual(dupes);
+      expect(TaskListMetadataSchema.safeParse(out.metadata).success).toBe(true);
+    });
+  }
+
+  for (const [label, filter, warnings, dupes] of cases.slice(0, 2)) {
+    it(`count: ${label}`, () => {
+      const out = countOut(filter);
+      expect(out.error).toBeUndefined();
+      expect(out.warnings).toEqual(warnings);
+      expect(out.duplicateProjects).toEqual(dupes);
+      expect(CountResultSchema.safeParse(out).success).toBe(true);
+    });
+  }
+
+  it('an OR of unique names warns about nothing', () => {
+    const out = listOut({ orBranches: [{ project: 'Someday/Maybe' }, { project: 'Unique One' }] });
+    expect('warnings' in out.metadata).toBe(false);
+    expect('duplicateProjects' in out.metadata).toBe(false);
   });
 });
