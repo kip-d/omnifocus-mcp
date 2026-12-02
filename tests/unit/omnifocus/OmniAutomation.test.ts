@@ -414,6 +414,9 @@ describe('OmniAutomation', () => {
         const details = await rejectionDetails(() => mockProcess.emit('error', new Error('spawn ENOENT')));
         expect(details.stderr).toBe('spawn ENOENT');
         expect('script' in details).toBe(false);
+        const sent = String(mockProcess.stdin.write.mock.calls[0]?.[0] ?? '');
+        expect(sent).toContain(SCRIPT); // the wrapped script really was sent
+        expect(JSON.stringify(details)).not.toContain(SCRIPT);
       });
 
       it('malformed JSON output: raw output in stderr, no script', async () => {

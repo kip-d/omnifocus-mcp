@@ -30,10 +30,13 @@ function keysDeep(value: unknown, seen = new Set<unknown>()): string[] {
 }
 
 /** Make every osascript spawn exit non-zero with `STDERR`. */
+const written: string[] = [];
+
 function failEveryScript(): void {
+  written.length = 0;
   vi.mocked(spawn).mockImplementation((() => {
     const proc = Object.assign(new EventEmitter(), {
-      stdin: { write: vi.fn(), end: vi.fn() },
+      stdin: { write: vi.fn((chunk: string) => void written.push(String(chunk))), end: vi.fn() },
       stdout: new EventEmitter(),
       stderr: new EventEmitter(),
     });
@@ -43,6 +46,17 @@ function failEveryScript(): void {
     });
     return proc;
   }) as never);
+}
+
+/**
+ * The wrapped script the child received, JSON-escaped (the response is compared via
+ * JSON.stringify, which escapes quotes and newlines). Asserts it is real so a content
+ * check cannot pass vacuously.
+ */
+function sentScript(): string {
+  const script = written.join('');
+  expect(script.length).toBeGreaterThan(200);
+  return JSON.stringify(script).slice(1, -1);
 }
 
 describe('OMN-404: error responses never carry the generated script', () => {
@@ -83,6 +97,8 @@ describe('OMN-404: error responses never carry the generated script', () => {
     expect(res.error.message).toContain('Script execution failed with code 1');
     expect(res.error.details.stderr).toBe(STDERR);
     expect(keysDeep(res.error)).not.toContain('script');
+    // Content, not key names: the script must not appear under ANY key.
+    expect(JSON.stringify(res)).not.toContain(sentScript());
   });
 
   it('write tool: failure details keep stderr, no script key anywhere', async () => {
@@ -94,6 +110,7 @@ describe('OMN-404: error responses never carry the generated script', () => {
     expect(res.success).toBe(false);
     expect(keysDeep(res.error)).not.toContain('script');
     expect(JSON.stringify(res.error)).toContain(STDERR);
+    expect(JSON.stringify(res)).not.toContain(sentScript());
   });
 
   it('analyze tool: failure details keep stderr, no script key anywhere', async () => {
@@ -105,5 +122,6 @@ describe('OMN-404: error responses never carry the generated script', () => {
     expect(res.success).toBe(false);
     expect(keysDeep(res.error)).not.toContain('script');
     expect(JSON.stringify(res.error)).toContain(STDERR);
+    expect(JSON.stringify(res)).not.toContain(sentScript());
   });
 });

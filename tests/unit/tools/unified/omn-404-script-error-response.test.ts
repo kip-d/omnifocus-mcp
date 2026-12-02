@@ -13,7 +13,7 @@ import { createScriptError, SCRIPT_ERROR_CONTEXT } from '../../../../src/omnifoc
 vi.mock('../../../../src/cache/CacheManager');
 vi.mock('../../../../src/omnifocus/OmniAutomation');
 
-const CAUSE = 'Script execution timed out after 1ms (signal SIGTERM)';
+const CAUSE = 'Script timed out after 1ms (signal SIGTERM)';
 
 describe('OMN-404: read handlers carry the script error text to the client', () => {
   let tool: OmniFocusReadTool;
@@ -129,6 +129,12 @@ describe('OMN-404: read handlers carry the script error text to the client', () 
     expect(result.error.code).toBe('SCRIPT_ERROR');
     expect(result.error.message).toContain(CAUSE);
     expect(result.error.message).toContain('Failed to fetch smart_suggest shortlist details');
+  });
+
+  it('does not repeat the context when the script already prefixed its own error (tags)', async () => {
+    execJsonSpy.mockResolvedValue(createScriptError('Failed to list tags: TypeError: x', 'ctx', { stderr: 's' }));
+    const result = (await tool.execute({ query: { type: 'tags' } })) as any;
+    expect(result.error.message).toBe('Failed to list tags: TypeError: x');
   });
 
   it('keeps stderr from the script error in details', async () => {

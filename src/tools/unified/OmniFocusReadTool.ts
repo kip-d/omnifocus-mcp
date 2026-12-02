@@ -620,14 +620,10 @@ PERFORMANCE:
     suggestion: string,
     timer: OperationTimerV2,
   ): unknown {
-    return createErrorResponseV2(
-      entityType,
-      'SCRIPT_ERROR',
-      result.error ? `${context}: ${result.error}` : context,
-      suggestion,
-      result.details,
-      timer.toMetadata(),
-    );
+    // Some scripts prefix their own error with the same context (tags); don't say it twice.
+    let message = context;
+    if (result.error) message = result.error.startsWith(context) ? result.error : `${context}: ${result.error}`;
+    return createErrorResponseV2(entityType, 'SCRIPT_ERROR', message, suggestion, result.details, timer.toMetadata());
   }
 
   private async handleTaskQuery(compiled: CompiledQuery): Promise<unknown> {
