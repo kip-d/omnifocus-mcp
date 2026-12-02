@@ -181,7 +181,17 @@ export function emitOmniJS(ast: FilterNode): EmitResult {
     project: pool[0],
     method: "name",
     duplicates: pool.length - 1,
-    allMatches: pool.map(function(p) { return { id: p.id.primaryKey, name: p.name }; })
+    allMatches: pool.map(function(p) {
+      var m = { id: p.id.primaryKey, name: p.name };
+      // OMN-407: same-named projects are told apart by folder. Walked only when the name is
+      // ambiguous (pool.length > 1), so a unique name costs no extra reads.
+      if (pool.length > 1) {
+        var parts = [];
+        for (var f = p.parentFolder; f; f = f.parentFolder) parts.unshift(f.name);
+        m.folderPath = parts.length > 0 ? parts.join("/") : null;
+      }
+      return m;
+    })
   };
 })();`;
 

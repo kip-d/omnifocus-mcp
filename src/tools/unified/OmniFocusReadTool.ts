@@ -64,12 +64,36 @@ import { buildTagsScript } from '../../contracts/ast/tag-script-builder.js';
 import { isEmptyFolderFilter } from '../../contracts/ast/filter-generator.js';
 import type { TagQueryOptions, TagQueryMode, TagSortBy } from '../../contracts/tag-options.js';
 import { LIST_PERSPECTIVES_SCRIPT } from '../../omnifocus/scripts/perspectives/list-perspectives.js';
+import { liftWarnings } from './batch-response-flatten.js';
 
 // =============================================================================
 // MODULE-SCOPE SUCCESS SCHEMAS (OMN-139)
 // Instantiated once; never constructed per-request.
 // Source-verified against the emitting script before finalizing each schema.
 // =============================================================================
+
+/**
+ * OMN-407: lift the duplicate-project-name warning off a script result into a fragment
+ * spread into `response.data`. `source` is the count result itself, or a list result's
+ * `metadata`. Same omit-when-empty rule as the write tool's `warnings` (liftWarnings is the
+ * shared implementation): an unambiguous name yields {}, so neither key exists.
+ */
+function liftDuplicateProjects(source: unknown): { warnings?: string[]; duplicateProjects?: unknown[] } {
+  const dupes = (source as { duplicateProjects?: unknown } | null | undefined)?.duplicateProjects;
+  return {
+    ...liftWarnings(source),
+    ...(Array.isArray(dupes) && dupes.length > 0 ? { duplicateProjects: dupes } : {}),
+  };
+}
+
+/** Merge a lifted fragment into a task response's `data` (no-op for {}). */
+function withDuplicateProjects<R>(response: R, fragment: ReturnType<typeof liftDuplicateProjects>): R {
+  if (Object.keys(fragment).length > 0) {
+    const r = response as { data: Record<string, unknown> };
+    r.data = { ...r.data, ...fragment };
+  }
+  return response;
+}
 
 /**
  * Task list/id-lookup result — emitted by buildListTasksScriptV4 (wraps
@@ -410,6 +434,7 @@ COMMON QUERIES:
 - Smart suggestions: { query: { type: "tasks", mode: "smart_suggest", limit: 10 } }
 - Count only (fast): { query: { type: "tasks", filters: { flagged: true }, countOnly: true } }
 - metadata.total_count always reports the FULL matching population; truncated: true marks a partial result (raise limit or paginate with offset)
+- Tasks filtered by project NAME: when several live projects share that name, rows come from the first match only and data.warnings plus data.duplicateProjects ([{id, name, folderPath}]) are returned (also with countOnly); both keys are absent when the name is unique. Pass the project id to target a specific one.
 
 MODES (tasks queries ONLY — not valid on type:"projects"):
 - today: Due soon (≤3 days) OR flagged, matching OmniFocus Today perspective
@@ -653,7 +678,12 @@ PERFORMANCE:
     const data = outcome.data as {
       tasks?: unknown[];
       items?: unknown[];
-      metadata?: { total_matched?: number; sorted_in_script?: boolean };
+      metadata?: {
+        total_matched?: number;
+        sorted_in_script?: boolean;
+        warnings?: unknown;
+        duplicateProjects?: unknown;
+      };
     };
     let tasks = parseTasks(data.tasks || data.items || []);
     const totalMatched = data.metadata?.total_matched;
@@ -700,11 +730,14 @@ PERFORMANCE:
     // defense against future routing changes.
     const isNarrowLookup = isNarrowLookupFilter(filter);
 
-    return createTaskResponseV2('tasks', projectedTasks, metadata, {
-      population: totalMatched,
-      offset: compiled.offset || 0,
-      summary: !isNarrowLookup,
-    });
+    return withDuplicateProjects(
+      createTaskResponseV2('tasks', projectedTasks, metadata, {
+        population: totalMatched,
+        offset: compiled.offset || 0,
+        summary: !isNarrowLookup,
+      }),
+      liftDuplicateProjects(data.metadata),
+    );
   }
 
   /**
@@ -776,10 +809,12 @@ PERFORMANCE:
     const phase1Data = phase1.data as {
       tasks?: unknown[];
       items?: unknown[];
-      metadata?: { total_matched?: number };
+      metadata?: { total_matched?: number; warnings?: unknown; duplicateProjects?: unknown };
     };
     const screenRows = parseTasks(phase1Data.tasks || phase1Data.items || []) as unknown as ScreenableTask[];
     const population = phase1Data.metadata?.total_matched ?? screenRows.length;
+    // OMN-407: only phase 1 resolves the project name (phase 2 fetches by id).
+    const duplicateFragment = liftDuplicateProjects(phase1Data.metadata);
 
     const baseMetadata: Partial<StandardMetadataV2> = {
       ...timer.toMetadata(),
@@ -803,11 +838,14 @@ PERFORMANCE:
     // client paging until truncated=false stops at the last real page.
     const candidateCount = ranked.length;
     if (selected.length === 0) {
-      return createTaskResponseV2('tasks', [], baseMetadata, {
-        population: candidateCount,
-        offset,
-        summary: !isNarrowLookup,
-      });
+      return withDuplicateProjects(
+        createTaskResponseV2('tasks', [], baseMetadata, {
+          population: candidateCount,
+          offset,
+          summary: !isNarrowLookup,
+        }),
+        duplicateFragment,
+      );
     }
 
     const selectedIds = selected.map((t) => t.id);
@@ -851,6 +889,8 @@ PERFORMANCE:
       consumed: selected.length,
       summary: !isNarrowLookup,
     }) as { summary?: { key_insights?: unknown } };
+
+    withDuplicateProjects(response, duplicateFragment);
 
     if (vanishedIds.length > 0 && response.summary && Array.isArray(response.summary.key_insights)) {
       (response.summary.key_insights as string[]).unshift(
@@ -1017,30 +1057,33 @@ PERFORMANCE:
     // projects/tags/folders). generateTaskSummary([]) would produce an all-zero
     // breakdown contradicting total_count; metadata.total_count is the single
     // authoritative answer for a count-only result.
-    return createTaskResponseV2(
-      'tasks',
-      [],
-      {
-        ...timer.toMetadata(),
-        from_cache: false,
-        mode: mode || 'count_only',
-        count_only: true,
-        total_count: count,
-        // OMN-190: surface the script's honest echo (the EFFECTIVE filter incl.
-        // auto-injected completed/dropped/project-root defaults), which the count
-        // script computes alongside filter_description. Rebuilding from countFilter
-        // here would re-introduce the very contradiction OMN-190 fixed — countFilter
-        // lacks the defaults, so filters_applied:{} would disagree with a
-        // filter_description that names three exclusions. The real count script
-        // always emits the echo; the countFilter fallback only fires for partial
-        // test mocks (CountResultSchema's z.unknown() field is optional-by-default,
-        // so a missing key parses as undefined rather than failing validation).
-        filters_applied: data.filters_applied ?? stripNormalizedBrand(countFilter),
-        optimization: data.optimization || 'ast_omnijs_bridge',
-        filter_description: data.filter_description,
-        warning: data.warning,
-      },
-      { summary: false },
+    return withDuplicateProjects(
+      createTaskResponseV2(
+        'tasks',
+        [],
+        {
+          ...timer.toMetadata(),
+          from_cache: false,
+          mode: mode || 'count_only',
+          count_only: true,
+          total_count: count,
+          // OMN-190: surface the script's honest echo (the EFFECTIVE filter incl.
+          // auto-injected completed/dropped/project-root defaults), which the count
+          // script computes alongside filter_description. Rebuilding from countFilter
+          // here would re-introduce the very contradiction OMN-190 fixed — countFilter
+          // lacks the defaults, so filters_applied:{} would disagree with a
+          // filter_description that names three exclusions. The real count script
+          // always emits the echo; the countFilter fallback only fires for partial
+          // test mocks (CountResultSchema's z.unknown() field is optional-by-default,
+          // so a missing key parses as undefined rather than failing validation).
+          filters_applied: data.filters_applied ?? stripNormalizedBrand(countFilter),
+          optimization: data.optimization || 'ast_omnijs_bridge',
+          filter_description: data.filter_description,
+          warning: data.warning,
+        },
+        { summary: false },
+      ),
+      liftDuplicateProjects(data),
     );
   }
 

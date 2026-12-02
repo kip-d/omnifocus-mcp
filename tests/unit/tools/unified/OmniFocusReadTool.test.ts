@@ -2909,4 +2909,147 @@ describe('OmniFocusReadTool', () => {
       expect(script).toMatch(idPredicate('bbb'));
     });
   });
+
+  // OMN-407 (AUDIT #88): the script computes a duplicate-project-name warning; the tool must
+  // hand it to the client in `data` (same place and omit-when-empty rule as the write tool's
+  // `warnings`), on every route that resolves a project name.
+  describe('OMN-407: duplicate project-name warnings reach the client', () => {
+    const WARNING =
+      'Multiple projects named Miscellaneous found (2 total). Showing tasks from the first match. Use project ID to target a specific one.';
+    const DUPES = [
+      { id: 'p1', name: 'Miscellaneous', folderPath: 'Work' },
+      { id: 'p2', name: 'Miscellaneous', folderPath: 'Personal/Home' },
+    ];
+    const listMetadata = (extra: Record<string, unknown> = {}) => ({
+      total_count: 1,
+      total_matched: 1,
+      sorted_in_script: false,
+      limit_applied: 25,
+      offset: 0,
+      mode: 'ast_filtered',
+      optimization: 'ast_v4',
+      architecture: 'ast_first',
+      ...extra,
+    });
+
+    it('list query: warnings and duplicateProjects appear in data', async () => {
+      execJsonSpy.mockResolvedValueOnce({
+        success: true,
+        data: {
+          tasks: [{ id: 't1', name: 'A' }],
+          metadata: listMetadata({ warnings: [WARNING], duplicateProjects: DUPES }),
+        },
+      } satisfies ScriptResult);
+
+      const result = (await tool.execute({
+        query: { type: 'tasks', filters: { project: 'Miscellaneous' } },
+      })) as any;
+
+      expect(result.success).toBe(true);
+      expect(result.data.warnings).toEqual([WARNING]);
+      expect(result.data.duplicateProjects).toEqual(DUPES);
+      expect(result.data.tasks).toHaveLength(1);
+    });
+
+    it('list query: keys are absent (not empty, not undefined-valued) with no duplicate', async () => {
+      execJsonSpy.mockResolvedValueOnce({
+        success: true,
+        data: { tasks: [{ id: 't1', name: 'A' }], metadata: listMetadata() },
+      } satisfies ScriptResult);
+
+      const result = (await tool.execute({
+        query: { type: 'tasks', filters: { project: 'Unique One' } },
+      })) as any;
+
+      expect(Object.keys(result.data)).toEqual(['tasks']);
+      expect(JSON.stringify(result.data)).not.toContain('warnings');
+      expect(JSON.stringify(result.data)).not.toContain('duplicateProjects');
+    });
+
+    it('countOnly query: warnings and duplicateProjects appear in data', async () => {
+      execJsonSpy.mockResolvedValueOnce({
+        success: true,
+        data: {
+          count: 7,
+          optimization: 'omnijs_count_no_tags',
+          filter_description: 'project = Miscellaneous',
+          warnings: [WARNING.replace('Showing', 'Counting')],
+          duplicateProjects: DUPES,
+        },
+      } satisfies ScriptResult);
+
+      const result = (await tool.execute({
+        query: { type: 'tasks', filters: { project: 'Miscellaneous' }, countOnly: true },
+      })) as any;
+
+      expect(result.success).toBe(true);
+      expect(result.metadata.total_count).toBe(7);
+      expect(result.data.warnings).toEqual([WARNING.replace('Showing', 'Counting')]);
+      expect(result.data.duplicateProjects).toEqual(DUPES);
+    });
+
+    it('countOnly query: keys are absent with no duplicate', async () => {
+      execJsonSpy.mockResolvedValueOnce({
+        success: true,
+        data: { count: 3, optimization: 'omnijs_count_no_tags', filter_description: 'project = Unique One' },
+      } satisfies ScriptResult);
+
+      const result = (await tool.execute({
+        query: { type: 'tasks', filters: { project: 'Unique One' }, countOnly: true },
+      })) as any;
+
+      expect(JSON.stringify(result.data)).not.toContain('warnings');
+      expect(JSON.stringify(result.data)).not.toContain('duplicateProjects');
+    });
+
+    it('smart_suggest: phase-1 warning reaches the client', async () => {
+      execJsonSpy.mockResolvedValueOnce({
+        success: true,
+        data: {
+          tasks: [{ id: 't1', flagged: true, available: true }],
+          metadata: listMetadata({ warnings: [WARNING], duplicateProjects: DUPES }),
+        },
+      } satisfies ScriptResult);
+      execJsonSpy.mockResolvedValueOnce({
+        success: true,
+        data: { tasks: [{ id: 't1', name: 'A', flagged: true, available: true }] },
+      } satisfies ScriptResult);
+
+      const result = (await tool.execute({
+        query: { type: 'tasks', mode: 'smart_suggest', filters: { project: 'Miscellaneous' }, limit: 2 },
+      })) as any;
+
+      expect(result.data.warnings).toEqual([WARNING]);
+      expect(result.data.duplicateProjects).toEqual(DUPES);
+    });
+
+    it('smart_suggest: warning survives an empty shortlist', async () => {
+      execJsonSpy.mockResolvedValueOnce({
+        success: true,
+        data: {
+          tasks: [],
+          metadata: listMetadata({ warnings: [WARNING], duplicateProjects: DUPES }),
+        },
+      } satisfies ScriptResult);
+
+      const result = (await tool.execute({
+        query: { type: 'tasks', mode: 'smart_suggest', filters: { project: 'Miscellaneous' }, limit: 2 },
+      })) as any;
+
+      expect(result.data.warnings).toEqual([WARNING]);
+    });
+
+    it('forecast_past re-enters the list route and keeps the warning', async () => {
+      execJsonSpy.mockResolvedValueOnce({
+        success: true,
+        data: { tasks: [], metadata: listMetadata({ warnings: [WARNING], duplicateProjects: DUPES }) },
+      } satisfies ScriptResult);
+
+      const result = (await tool.execute({
+        query: { type: 'tasks', mode: 'forecast_past', filters: { project: 'Miscellaneous' } },
+      })) as any;
+
+      expect(result.data.warnings).toEqual([WARNING]);
+    });
+  });
 });
