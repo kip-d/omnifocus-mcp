@@ -204,8 +204,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   `deadline_health.items.bunched_dates` and the recommendation sentence "N dates have 5+ tasks due…" are gone. The
   detector disagreed with `due_date_bunching` on the same scan (`> 5` vs the configurable `> 8`); use
   `due_date_bunching` for bunching. `deadline_health` `count` and `severity` depend only on overdue tasks and are
-  unchanged. The fallback recommendation (shown when 5 or fewer tasks are overdue) changed from "Deadline distribution
-  looks manageable." to "No significant overdue backlog.".
+  unchanged. The recommendation now states the overdue count at every size: "No overdue tasks.", "1 task is overdue.",
+  "4 tasks are overdue."; above 5 it adds "Prioritize or reschedule them." as before. With 5 or fewer overdue it used to
+  say "Deadline distribution looks manageable."
 
 - **BREAKING: `omnifocus_read type:"export"` removed entirely** (OMN-193) — the export query type and all its parameters
   (`exportType`, `format`, `exportFields`, `outputDirectory`, `includeCompleted`) are gone, along with the parallel

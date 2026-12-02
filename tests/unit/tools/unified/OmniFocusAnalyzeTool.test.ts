@@ -2529,12 +2529,40 @@ describe('OmniFocusAnalyzeTool', () => {
         expect(res.data.deadline_health.recommendation).toBe('9 tasks are overdue. Prioritize or reschedule them.');
       });
 
-      it('deadline_health fallback recommendation when nothing is overdue', async () => {
-        mockOmni.executeJson.mockResolvedValue(slimScan({ tasks: [], projects: [], tags: [] }));
+      // The recommendation states the overdue count at every size. The advice sentence is added
+      // only above the existing threshold of 5, which also drives nothing else (severity and
+      // count come from the overdue list itself).
+      it.each([
+        [0, 'No overdue tasks.'],
+        [1, '1 task is overdue.'],
+        [4, '4 tasks are overdue.'],
+        [5, '5 tasks are overdue.'],
+        [6, '6 tasks are overdue. Prioritize or reschedule them.'],
+      ])('deadline_health recommendation with %i overdue task(s) says "%s"', async (n, expected) => {
+        const overdue = Array.from({ length: n }, (_, i) => ({
+          id: `o${i}`,
+          name: `overdue task ${i}`,
+          completed: false,
+          flagged: false,
+          status: 'available',
+          tags: [],
+          project: 'Work',
+          projectId: 'pw',
+          estimatedMinutes: null,
+          dueDate: '2026-09-26T00:00:00.000Z',
+        }));
+        mockOmni.executeJson.mockResolvedValue(
+          slimScan({
+            tasks: overdue,
+            projects: [{ id: 'pw', name: 'Work', status: 'active', taskCount: n, availableTaskCount: n }],
+            tags: [],
+          }),
+        );
         const res: any = await tool.execute({
           analysis: { type: 'pattern_analysis', params: { insights: ['deadline_health'] } },
         });
-        expect(res.data.deadline_health.recommendation).toBe('No significant overdue backlog.');
+        expect(res.data.deadline_health.items.overdue_count).toBe(n);
+        expect(res.data.deadline_health.recommendation).toBe(expected);
       });
 
       it('due_date_bunching still reports the bunched date (surviving detector, default threshold 8 < 9 tasks)', async () => {

@@ -2040,11 +2040,12 @@ TIME-WINDOW SCOPING:
 
   // OMN-410: bunching is reported by `due_date_bunching` only.
   private generateDeadlineRecommendation(findings: { overdue: unknown[] }): string {
-    const recommendations: string[] = [];
-    if (findings.overdue.length > 5) {
-      recommendations.push(`${findings.overdue.length} tasks are overdue. Prioritize or reschedule them.`);
-    }
-    return recommendations.length > 0 ? recommendations.join(' ') : 'No significant overdue backlog.';
+    // The sentence states the count at every size, so 1 to 5 overdue tasks are never read as
+    // "nothing overdue". The advice is added only above the threshold of 5.
+    const n = findings.overdue.length;
+    if (n === 0) return 'No overdue tasks.';
+    const count = n === 1 ? '1 task is overdue.' : `${n} tasks are overdue.`;
+    return n > 5 ? `${count} Prioritize or reschedule them.` : count;
   }
 
   /** projectId → folder path, for candidate placement context (OMN-258 bundles). */
