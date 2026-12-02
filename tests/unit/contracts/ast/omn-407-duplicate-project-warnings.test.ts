@@ -13,11 +13,13 @@ import { TaskListMetadataSchema, CountResultSchema } from '../../../../src/omnif
 
 const Status = { Active: 'Active', Done: 'Done', Dropped: 'Dropped', OnHold: 'OnHold' };
 
+// Real OmniJS API: a Folder's parent is `folder.parent`; only a Project has `parentFolder`.
+// The stub deliberately gives Folder NO `parentFolder` key.
 interface StubFolder {
   name: string;
-  parentFolder: StubFolder | null;
+  parent: StubFolder | null;
 }
-const folder = (name: string, parentFolder: StubFolder | null = null): StubFolder => ({ name, parentFolder });
+const folder = (name: string, parent: StubFolder | null = null): StubFolder => ({ name, parent });
 
 const project = (id: string, name: string, parentFolder: StubFolder | null = null, status = Status.Active) => ({
   id: { primaryKey: id },
@@ -111,6 +113,42 @@ describe('OMN-407: duplicate project-name warnings (list path)', () => {
   it('a project id lookup never warns', () => {
     const out = run(buildListTasksScriptV4({ filter: { projectId: 'p1' }, fields: ['id'] }), all, tasks);
     expect('warnings' in out.metadata).toBe(false);
+  });
+});
+
+describe('OMN-407: folderPath distinguishes same-named projects (nested folders)', () => {
+  it('Personal/Home vs Work/Home yield full, different paths (same form as the projects script)', () => {
+    const a = project('pa', 'Misc', folder('Home', folder('Personal')));
+    const b = project('pb', 'Misc', folder('Home', folder('Work')));
+    const out = run(
+      buildListTasksScriptV4({ filter: { project: 'Misc' }, fields: ['id'] }),
+      [a, b],
+      [task('ta', a), task('tb', b)],
+    );
+    expect(out.metadata.duplicateProjects.map((d: { folderPath: string }) => d.folderPath)).toEqual([
+      'Personal/Home',
+      'Work/Home',
+    ]);
+  });
+
+  it('a top-level project in an ambiguous set has folderPath null', () => {
+    const a = project('pa', 'Misc');
+    const b = project('pb', 'Misc', folder('Work'));
+    const out = run(buildListTasksScriptV4({ filter: { project: 'Misc' }, fields: ['id'] }), [a, b], []);
+    expect(out.metadata.duplicateProjects[0].folderPath).toBeNull();
+    expect(out.metadata.duplicateProjects[1].folderPath).toBe('Work');
+  });
+
+  it('duplicateProjects[0] is the project whose rows were returned', () => {
+    const a = project('pa', 'Misc', folder('X'));
+    const b = project('pb', 'Misc', folder('Y'));
+    const out = run(
+      buildListTasksScriptV4({ filter: { project: 'Misc' }, fields: ['id'] }),
+      [a, b],
+      [task('ta', a), task('tb', b)],
+    );
+    expect(out.metadata.duplicateProjects[0].id).toBe('pa');
+    expect(out.tasks.map((t: { id: string }) => t.id)).toEqual(['ta']);
   });
 });
 

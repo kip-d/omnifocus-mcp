@@ -434,7 +434,7 @@ COMMON QUERIES:
 - Smart suggestions: { query: { type: "tasks", mode: "smart_suggest", limit: 10 } }
 - Count only (fast): { query: { type: "tasks", filters: { flagged: true }, countOnly: true } }
 - metadata.total_count always reports the FULL matching population; truncated: true marks a partial result (raise limit or paginate with offset)
-- Tasks filtered by project NAME: when several live projects share that name, rows come from the first match only and data.warnings plus data.duplicateProjects ([{id, name, folderPath}]) are returned (also with countOnly); both keys are absent when the name is unique. Pass the project id to target a specific one.
+- Tasks filtered by project NAME: when several projects share that name (live projects are preferred; dropped or completed ones are considered only when no live project has the name), rows come from the first match only and data.warnings plus data.duplicateProjects ([{id, name, folderPath}]) are returned, also with countOnly; duplicateProjects[0] is the project whose tasks were returned or counted. Both keys are absent when the name is unique. Pass the project id to target a specific one.
 
 MODES (tasks queries ONLY — not valid on type:"projects"):
 - today: Due soon (≤3 days) OR flagged, matching OmniFocus Today perspective

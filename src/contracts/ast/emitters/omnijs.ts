@@ -184,10 +184,11 @@ export function emitOmniJS(ast: FilterNode): EmitResult {
     allMatches: pool.map(function(p) {
       var m = { id: p.id.primaryKey, name: p.name };
       // OMN-407: same-named projects are told apart by folder. Walked only when the name is
-      // ambiguous (pool.length > 1), so a unique name costs no extra reads.
+      // ambiguous (pool.length > 1), so a unique name costs no extra reads. A Project's folder is
+      // parentFolder; a Folder's own parent is parent (same walk as getFolderPath in the projects script).
       if (pool.length > 1) {
         var parts = [];
-        for (var f = p.parentFolder; f; f = f.parentFolder) parts.unshift(f.name);
+        for (var f = p.parentFolder; f; f = f.parent) parts.unshift(f.name);
         m.folderPath = parts.length > 0 ? parts.join("/") : null;
       }
       return m;
