@@ -3,11 +3,13 @@ import { coerceNumber, coerceObject } from '../../schemas/coercion-helpers.js';
 import { isLocalDateString } from '../../../utils/timezone.js';
 
 // Filter operators for flexible queries
-const TagFilterSchema = z.object({
-  all: z.array(z.string()).optional(),
-  any: z.array(z.string()).optional(),
-  none: z.array(z.string()).optional(),
-});
+const TagFilterSchema = z
+  .object({
+    all: z.array(z.string()).optional(),
+    any: z.array(z.string()).optional(),
+    none: z.array(z.string()).optional(),
+  })
+  .strict();
 
 // OMN-332: the only date formats a read filter accepts — the same local-time forms
 // writes use. Anything else (ISO with T/Z, relative words, a stray quote) is
@@ -253,10 +255,12 @@ export const SortFieldEnum = z.enum([
 ]);
 
 // Sort options (uses 'direction' for sort order)
-const SortSchema = z.object({
-  field: SortFieldEnum,
-  direction: z.enum(['asc', 'desc']),
-});
+const SortSchema = z
+  .object({
+    field: SortFieldEnum,
+    direction: z.enum(['asc', 'desc']),
+  })
+  .strict();
 
 // =============================================================================
 // SHARED BASE + PER-TYPE QUERY SCHEMAS
@@ -377,6 +381,7 @@ export const ReadSchema = z
   .object({
     query: coerceObject(QuerySchema),
   })
+  .strict()
   // OMN-74: `mode` is a tasks-only view selector. A projects query that sends
   // `mode` (the model reaches for mode:"search") is rejected here with a
   // message pointing at the real projects search interface. The discriminated-

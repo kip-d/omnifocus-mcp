@@ -776,4 +776,21 @@ describe('ReadSchema', () => {
       expect(result.success).toBe(true);
     });
   });
+
+  // These three were parsed with the unknown key silently dropped, answering a broader question.
+  describe('unknown keys beside known ones', () => {
+    it.each([
+      ['a misspelled tag operator', { query: { type: 'tasks', filters: { tags: { any: ['a'], nne: ['b'] } } } }, 'nne'],
+      [
+        'a sort option',
+        { query: { type: 'tasks', sort: [{ field: 'name', direction: 'asc', nulls: 'last' }] } },
+        'nulls',
+      ],
+      ['a parameter outside query', { query: { type: 'tasks' }, limit: 5 }, 'limit'],
+    ])('rejects %s and names it', (_label, input, key) => {
+      const result = ReadSchema.safeParse(input);
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0]?.message).toContain(key);
+    });
+  });
 });

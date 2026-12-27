@@ -265,6 +265,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- **`omnifocus_read` rejects unknown keys everywhere** — an unknown key beside `query`, inside `filters.tags` or inside
+  a `sort` entry was silently dropped, so `tags: { any: [...], nne: [...] }` returned broader results with no error. It
+  is now rejected by name, as in the rest of the schema.
 - **`workflow_analysis` rates and averages leave out dropped tasks** — dropped tasks were in every percentage's
   denominator, in average age and in the per-project and per-tag rows, so abandoned work diluted the overdue rate. They
   are now left out of those and of `includeRawData` rows. `totalTasks` still counts every task; the new
