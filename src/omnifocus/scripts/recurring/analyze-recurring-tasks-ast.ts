@@ -222,11 +222,14 @@ export function buildRecurringTasksScript(options: RecurringTasksOptions = {}): 
             ruleData._inferenceSource = 'ruleString';
           }
 
-          // Try method property
+          // Enum members have no .name; compare by identity
           if (repetitionRule.method) {
-            ruleData.method = typeof repetitionRule.method === 'string'
-              ? repetitionRule.method
-              : (repetitionRule.method.name || null);
+            const method = repetitionRule.method;
+            ruleData.method =
+              method === Task.RepetitionMethod.Fixed ? 'Fixed'
+              : method === Task.RepetitionMethod.DueDate ? 'DueDate'
+              : method === Task.RepetitionMethod.DeferUntilDate ? 'DeferUntilDate'
+              : null;
           }
 
           // Fallback: infer from task name

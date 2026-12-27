@@ -265,6 +265,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- **`mark_reviewed` now advances the next review date** — the script read `reviewInterval.unit.name`, but OmniFocus
+  returns `unit` as a string (`'weeks'`), so the calculation threw and the date was left alone behind a `Warning:` line
+  in `changes`. Two more reads of properties OmniJS doesn't have are corrected: `recurring_tasks` now reports each
+  rule's `method` (it was always `null`), and the project cache warmer reads `parentFolder`.
 - **Removed an invented support contact and documentation links; corrected the "becomes midnight" date message**
   (OMN-409, AUDIT #90, part of #91) — the error taxonomy's internal-error branch and the permission branches in
   `src/utils/error-recovery.ts` and `src/tools/base.ts` set `support@omnifocus.com` and `docs.omnifocus.com` links, a

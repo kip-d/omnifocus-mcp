@@ -84,16 +84,26 @@ describe('Batch mark_reviewed live (OMN-256 / OMN-286)', () => {
     const summary = res.data?.batch?.results?.summary;
     expect(summary?.successful_count).toBe(2);
     expect(summary?.failed_count).toBe(0);
+    expect(JSON.stringify(res.data)).not.toContain('Could not calculate next review date');
 
     // Read back: both projects now carry a lastReviewDate.
     const readRes = await server.callTool('omnifocus_read', {
-      query: { type: 'projects', filters: { folder: SANDBOX_FOLDER_NAME }, fields: ['id', 'lastReviewDate'] },
+      query: {
+        type: 'projects',
+        filters: { folder: SANDBOX_FOLDER_NAME },
+        fields: ['id', 'lastReviewDate', 'nextReviewDate'],
+      },
     });
-    expectOk(readRes, 'read back lastReviewDate');
-    const projects: Array<{ id: string; lastReviewDate?: string }> = readRes.data?.projects ?? [];
+    expectOk(readRes, 'read back review dates');
+    const projects: Array<{ id: string; lastReviewDate?: string; nextReviewDate?: string }> =
+      readRes.data?.projects ?? [];
     for (const id of [idA, idB]) {
       const p = projects.find((x) => x.id === id);
       expect(p?.lastReviewDate, `lastReviewDate persisted for ${id}`).toBeTruthy();
+      // reviewInterval.unit is a string live; a wrong read left this date unmoved behind a "Warning" change.
+      expect(new Date(p?.nextReviewDate ?? 0).getTime(), `nextReviewDate advanced for ${id}`).toBeGreaterThan(
+        new Date(p?.lastReviewDate ?? 0).getTime(),
+      );
     }
   }, 120000);
 

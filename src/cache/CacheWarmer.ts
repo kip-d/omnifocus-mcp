@@ -244,7 +244,6 @@ export class CacheWarmer {
           reviewInterval?: {
             unit: string;
             steps: number;
-            fixed: boolean;
           };
           reviewIntervalDetails?: {
             unit: string;

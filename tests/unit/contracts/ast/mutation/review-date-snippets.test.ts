@@ -36,7 +36,7 @@ describe('OMN-249 — next-review-date path parity (typed instance vs raw spec)'
   for (const c of CASES) {
     it(`${c.typedUnit}/${c.steps}: both paths produce the same date`, () => {
       const fns = loadSnippets();
-      const viaTyped = fns.calculateNextReviewDate({ unit: { name: c.typedUnit }, steps: c.steps }, BASE) as Date;
+      const viaTyped = fns.calculateNextReviewDate({ unit: c.typedUnit, steps: c.steps }, BASE) as Date;
       const viaSpec = fns.calculateNextReviewFromSpec({ unit: c.specUnit, steps: c.steps }, BASE) as Date;
       expect(viaTyped.toISOString()).toBe(c.expected);
       expect(viaSpec.toISOString()).toBe(c.expected);
@@ -45,7 +45,7 @@ describe('OMN-249 — next-review-date path parity (typed instance vs raw spec)'
 
   it('unknown units fall back to weekly on BOTH paths (legacy default)', () => {
     const fns = loadSnippets();
-    const viaTyped = fns.calculateNextReviewDate({ unit: { name: 'fortnights' }, steps: 2 }, BASE) as Date;
+    const viaTyped = fns.calculateNextReviewDate({ unit: 'fortnights', steps: 2 }, BASE) as Date;
     const viaSpec = fns.calculateNextReviewFromSpec({ unit: 'fortnights', steps: 2 }, BASE) as Date;
     expect(viaTyped.toISOString()).toBe('2026-07-15T12:00:00.000Z');
     expect(viaSpec.toISOString()).toBe(viaTyped.toISOString());
