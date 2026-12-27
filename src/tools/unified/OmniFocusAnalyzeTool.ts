@@ -2337,6 +2337,7 @@ TIME-WINDOW SCOPING:
         data: includeRawData ? v3Data.data : undefined,
         metadata: {
           totalTasks: v3Data.totalTasks || 0,
+          measuredTasks: v3Data.measuredTasks,
           totalProjects: v3Data.totalProjects || 0,
           analysisTime: v3Data.analysisTime || 0,
           dataPoints: v3Data.dataPoints || 0,
@@ -2400,14 +2401,15 @@ TIME-WINDOW SCOPING:
    */
   private extractWorkflowKeyFindings(data: {
     patterns?: unknown;
-    metadata?: { totalTasks?: number; totalProjects?: number };
+    metadata?: { measuredTasks?: number; totalProjects?: number };
   }): string[] {
     const findings: string[] = [];
 
     const metrics = (data.patterns as { workflowMetrics?: Record<string, unknown> } | undefined)?.workflowMetrics;
     const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined);
 
-    const total = data.metadata?.totalTasks ?? 0;
+    // The percentages' own denominator, so the counts rebuilt below are the ones the script counted.
+    const total = data.metadata?.measuredTasks ?? 0;
     const availablePct = num(metrics?.availablePercentage);
     const overduePct = num(metrics?.overduePercentage);
     const blockedPct = num(metrics?.blockedPercentage);

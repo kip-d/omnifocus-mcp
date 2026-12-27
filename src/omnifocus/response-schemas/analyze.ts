@@ -308,6 +308,8 @@ export const WorkflowAnalysisDataSchema = z
     // passthrough: includeRawData echo — raw task/project/workload data; undefined-dropped when false
     data: z.unknown().optional(),
     totalTasks: z.number(),
+    // Tasks that are not dropped: the denominator of every workflowMetrics percentage
+    measuredTasks: z.number(),
     totalProjects: z.number(),
     analysisTime: z.number(),
     dataPoints: z.number(),

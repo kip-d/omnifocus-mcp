@@ -265,6 +265,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- **`workflow_analysis` rates and averages leave out dropped tasks** — dropped tasks were in every percentage's
+  denominator, in average age and in the per-project and per-tag rows, so abandoned work diluted the overdue rate. They
+  are now left out of those and of `includeRawData` rows. `totalTasks` still counts every task; the new
+  `metadata.measuredTasks` is the number the percentages divide by.
 - **`productivity_stats` tag stats are no longer empty** — the script read JXA-only task counts off each tag, which
   OmniJS doesn't have. `tagStats` now counts each tag's unfinished tasks (`remaining`, `available`); its
   `completionRate` is gone, since it never reached a client and actually measured the blocked share. A project's

@@ -2533,6 +2533,7 @@ describe('WORKFLOW_ANALYSIS_V3_SCHEMA', () => {
         deferralAnalysis: { totalDeferred: 10, over90Days: 2, keywordMatched: 8 },
       },
       totalTasks: 200,
+      measuredTasks: 190,
       totalProjects: 15,
       analysisTime: 1200,
       dataPoints: 200,
