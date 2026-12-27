@@ -78,7 +78,6 @@ describe('OMN-270 — productivity_stats projectStats uses real OmniJS counts', 
       status: FAKE_PROJECT_STATUS.Active,
       task: { children: [done, open] },
       completionDate: null,
-      modified: null,
     };
 
     const parsed = runScript([root, done, open], [project]);
@@ -107,7 +106,6 @@ describe('OMN-270 — productivity_stats projectStats uses real OmniJS counts', 
       status: FAKE_PROJECT_STATUS.Active,
       task: { children: [group] },
       completionDate: null,
-      modified: null,
     };
 
     const parsed = runScript([root, group, grandchild, completedGrandchild], [project]);

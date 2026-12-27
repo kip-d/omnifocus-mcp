@@ -24,14 +24,12 @@ const ProductivityProjectStatsValue = z
 
 /**
  * Per-tag stats value — emitted by productivity-stats-v3.ts tagStats map.
- * Source: tagStats[tagName] = {available, remaining, completionRate}.
- * completionRate is toFixed(1) → string.
+ * Source: tagStats[tagName] = {available, remaining}, unfinished tasks only.
  */
 const ProductivityTagStatsValue = z
   .object({
     available: z.number(),
     remaining: z.number(),
-    completionRate: z.string(),
   })
   .strict();
 

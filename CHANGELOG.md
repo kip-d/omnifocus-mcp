@@ -265,6 +265,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- **`productivity_stats` tag stats are no longer empty** — the script read JXA-only task counts off each tag, which
+  OmniJS doesn't have. `tagStats` now counts each tag's unfinished tasks (`remaining`, `available`); its
+  `completionRate` is gone, since it never reached a client and actually measured the blocked share. A project's
+  `hadRecentActivity` now notices edits as well as completions.
 - **`mark_reviewed` now advances the next review date** — the script read `reviewInterval.unit.name`, but OmniFocus
   returns `unit` as a string (`'weeks'`), so the calculation threw and the date was left alone behind a `Warning:` line
   in `changes`. Two more reads of properties OmniJS doesn't have are corrected: `recurring_tasks` now reports each

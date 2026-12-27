@@ -2226,7 +2226,7 @@ describe('PRODUCTIVITY_STATS_V3_SCHEMA', () => {
           },
         },
         tagStats: {
-          Work: { available: 5, remaining: 8, completionRate: '37.5' },
+          Work: { available: 5, remaining: 8 },
         },
       },
     });
