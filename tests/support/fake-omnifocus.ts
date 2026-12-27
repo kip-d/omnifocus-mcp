@@ -35,22 +35,36 @@ const Task = {
   ...TaskEnums,
   RepetitionMethod: enumOf('Task.RepetitionMethod', ['Fixed', 'DueDate', 'DeferUntilDate', 'None']),
 };
+const PERSPECTIVES = Array.from({ length: 8 }, (_, i) => ({
+  name: `Perspective ${i}`,
+  identifier: `perspective${i}`,
+  archivedTopLevelFilterAggregation: 'all',
+  archivedFilterRules: [{ actionAvailability: 'remaining' }],
+}));
 export const TaskStatus = TaskEnums.Status;
 
 const state = {
   database: { tasks: [], projects: [], tags: [], folders: [] } as FakeDatabase,
   scripts: [] as string[],
   failure: null as string | null,
+  reply: null as string | null,
 };
 
 export const fakeOmniFocus = {
   use(database: FakeDatabase): void {
     state.database = database;
     state.failure = null;
+    state.reply = null;
   },
   /** Every script from here on exits 1 with this text on stderr. */
   failWith(cause: string): void {
     state.failure = cause;
+    state.reply = null;
+  },
+  /** Every script from here on exits 0 and prints this. */
+  replyWith(output: string): void {
+    state.reply = output;
+    state.failure = null;
   },
   /** Scripts sent since the last call. */
   takeScripts(): string[] {
@@ -73,6 +87,7 @@ function runScript(script: string): string {
     Project: { ...ProjectEnums, byIdentifier: byId(projects) },
     Tag: { ...Tag, byIdentifier: byId(tags) },
     Folder: { ...Folder, byIdentifier: byId(folders) },
+    Perspective: { BuiltIn: { all: PERSPECTIVES.slice(0, 3) }, Custom: { all: PERSPECTIVES.slice(3) } },
     console,
   };
   const app = { evaluateJavascript: (program: string): unknown => vm.runInNewContext(program, { ...omniJs }) };
@@ -86,7 +101,7 @@ function spawn(): unknown {
     state.scripts.push(script);
     let code = 0;
     if (state.failure === null) {
-      child.stdout.emit('data', Buffer.from(runScript(script)));
+      child.stdout.emit('data', Buffer.from(state.reply ?? runScript(script)));
     } else {
       child.stderr.emit('data', Buffer.from(state.failure));
       code = 1;
