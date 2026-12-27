@@ -2024,7 +2024,7 @@ TIME-WINDOW SCOPING:
 
     const deadlineInfo = {
       overdue_count: findings.overdue.length,
-      overdue_samples: findings.overdue.slice(0, 5),
+      overdue_samples: [...findings.overdue].sort((a, b) => b.days_overdue - a.days_overdue).slice(0, 5),
       due_today_count: findings.due_today.length,
       due_this_week_count: findings.due_this_week.length,
     };
