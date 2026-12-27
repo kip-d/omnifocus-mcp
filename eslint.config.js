@@ -183,6 +183,18 @@ export default [
     },
   },
 
+  // Custom OmniFocus MCP rule — all of src/. A day cut from toISOString() is the
+  // UTC day (OMN-334, OMN-351).
+  {
+    files: ['src/**/*.ts'],
+    plugins: {
+      'local-rules': localRules,
+    },
+    rules: {
+      'local-rules/no-utc-day-key': 'error',
+    },
+  },
+
   // Node.js build/utility scripts (plain .js, ESM, run directly with node).
   // The base TS config only wires globals.node for *.ts files; explicit-path
   // lint calls (e.g. from lint-staged) bypass the top-level ignores glob, so
