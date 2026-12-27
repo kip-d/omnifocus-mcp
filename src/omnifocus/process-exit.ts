@@ -1,3 +1,5 @@
+const MAX_CAUSE_LENGTH = 300;
+
 /**
  * OMN-359: message for an osascript child that closed abnormally.
  *
@@ -6,17 +8,23 @@
  * null" hid the timeout, so categorizeError never produced SCRIPT_TIMEOUT.
  * A signal can also come from outside (e.g. server shutdown), so a kill only
  * counts as a timeout once the timeout has actually elapsed.
+ *
+ * osascript puts the reason ("Not authorized to send Apple events…") on stderr.
+ * It belongs in the message: batch, bulk delete and the analyses pass only that on.
  */
 export function describeAbnormalExit(
   code: number | null,
   signal: string | null,
   elapsedMs: number,
   timeoutMs: number,
+  stderr: string,
 ): string {
   if (signal) {
     return elapsedMs >= timeoutMs
       ? `Script timed out after ${timeoutMs}ms (signal ${signal})`
       : `Script terminated by signal ${signal} after ${elapsedMs}ms`;
   }
-  return `Script execution failed with code ${code}`;
+  const cause = stderr.trim().slice(0, MAX_CAUSE_LENGTH);
+  const message = `Script execution failed with code ${code}`;
+  return cause ? `${message}: ${cause}` : message;
 }

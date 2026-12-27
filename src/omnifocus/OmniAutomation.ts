@@ -187,7 +187,7 @@ export class OmniAutomation {
       proc.on('close', (code: number | null, signal: string | null) => {
         if (code !== 0) {
           // OMN-359: a timeout kill closes with (null, 'SIGTERM'). Name it.
-          const message = describeAbnormalExit(code, signal, Date.now() - startedAt, this.timeout);
+          const message = describeAbnormalExit(code, signal, Date.now() - startedAt, this.timeout, stderr);
           logger.error(message);
 
           reject(

@@ -85,7 +85,7 @@ export class DiagnosticOmniAutomation extends OmniAutomation {
 
         if (code !== 0) {
           // OMN-359: a timeout kill closes with (null, 'SIGTERM'). Name it.
-          const message = describeAbnormalExit(code, signal, Date.now() - startedAt, DIAGNOSTIC_TIMEOUT_MS);
+          const message = describeAbnormalExit(code, signal, Date.now() - startedAt, DIAGNOSTIC_TIMEOUT_MS, stderr);
           this.log('Script execution failed', { code, signal, stderr });
           reject(
             new OmniAutomationError(message, {
