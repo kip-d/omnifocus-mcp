@@ -1133,6 +1133,28 @@ describe('OmniFocusReadTool', () => {
       expect(names).toEqual(['Custom View', 'Inbox', 'Projects']);
     });
 
+    it('pages the name-sorted list with limit and offset, and says when more remain', async () => {
+      (tool as any).omniAutomation.buildScript = vi.fn().mockReturnValue('mock-perspectives-script');
+      const items = ['Delta', 'Alpha', 'Charlie', 'Bravo'].map((name) => ({ name, type: 'custom' }));
+      const page = async (paging: Record<string, number>) => {
+        (tool as any).execJson = vi.fn().mockResolvedValue({ success: true, data: { items: [...items] } });
+        const result: any = await tool.execute({ query: { type: 'perspectives', ...paging } });
+        return { names: result.data.perspectives.map((p: any) => p.name), ...result.metadata };
+      };
+
+      expect(await page({ limit: 2, offset: 1 })).toMatchObject({
+        names: ['Bravo', 'Charlie'],
+        total_count: 4,
+        returned_count: 2,
+        offset: 1,
+        truncated: true,
+      });
+      expect(await page({ offset: 2 })).toMatchObject({ names: ['Charlie', 'Delta'], total_count: 4 });
+      const all = await page({});
+      expect(all.names).toHaveLength(4);
+      expect(all.truncated).toBeUndefined();
+    });
+
     it('handles perspectives property in script response', async () => {
       (tool as any).omniAutomation.buildScript = vi.fn().mockReturnValue('mock-perspectives-script');
 

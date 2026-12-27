@@ -265,6 +265,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- **Perspectives queries honor `limit` and `offset`** — both were accepted and ignored. They now page the name-sorted
+  list, and the response carries `total_count`, `returned_count` and `truncated` like the other lists. Without a `limit`
+  every perspective is still returned.
 - **`omnifocus_read` rejects unknown keys everywhere** — an unknown key beside `query`, inside `filters.tags` or inside
   a `sort` entry was silently dropped, so `tags: { any: [...], nne: [...] }` returned broader results with no error. It
   is now rejected by name, as in the rest of the schema.

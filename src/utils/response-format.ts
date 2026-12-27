@@ -122,8 +122,8 @@ export interface ResponseListOptions extends CountHonestyInput {
  * OMN-154 R1/R2/R3: make headline counts report the population and truncation
  * unmistakable. Mutates the already-built response IN PLACE, after the
  * metadata spread — population is authoritative over caller metadata.
- * No-op when no population is supplied (R9: id-lookups, countOnly,
- * perspectives keep current behavior).
+ * No-op when no population is supplied (R9: id-lookups and countOnly keep
+ * current behavior).
  */
 export function applyCountHonesty(
   response: { summary?: Record<string, unknown>; metadata: StandardMetadataV2 },
@@ -612,7 +612,7 @@ export function createErrorResponseV2<T = unknown>(
 export function createListResponseV2<T>(
   operation: string,
   items: T[],
-  itemType: 'tasks' | 'projects' | 'tags' | 'folders' | 'other',
+  itemType: 'tasks' | 'projects' | 'tags' | 'folders' | 'perspectives' | 'other',
   metadata: Partial<StandardMetadataV2> = {},
   // OMN-199: count-honesty inputs (population/offset) and summary suppression
   // share ONE options bag so callers never thread an `undefined` tombstone past

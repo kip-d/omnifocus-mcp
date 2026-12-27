@@ -1665,11 +1665,22 @@ PERFORMANCE:
         return nameA.localeCompare(nameB);
       });
 
-      return createSuccessResponseV2('perspectives', { perspectives }, undefined, {
-        ...timer.toMetadata(),
-        ...parsedResult.metadata,
-        operation: 'list',
-      });
+      // Page after the sort, as tags and folders do; no limit returns every perspective.
+      const offset = compiled.offset ?? 0;
+      const page = perspectives.slice(offset, offset + (compiled.limit ?? perspectives.length));
+
+      return createListResponseV2(
+        'perspectives',
+        page,
+        'perspectives',
+        {
+          ...timer.toMetadata(),
+          ...parsedResult.metadata,
+          operation: 'list',
+          ...(compiled.limit !== undefined || offset > 0 ? { offset } : {}),
+        },
+        { population: perspectives.length, offset },
+      );
     } catch (error) {
       return createErrorResponseV2(
         'perspectives',
