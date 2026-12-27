@@ -2147,6 +2147,7 @@ describe('OmniFocusAnalyzeTool', () => {
 
       expect(res.success).toBe(false);
       expect(res.error?.code).toBe('EXECUTION_ERROR');
+      expect(res.error?.message).toContain('Script execution timed out');
       // No fabricated findings may ride along on the failure
       expect(res.data?.duplicates).toBeUndefined();
     });

@@ -11,7 +11,14 @@ import {
   OperationTimerV2,
   StandardResponseV2,
 } from '../../utils/response-format.js';
-import { isScriptError, isScriptSuccess, unwrapScriptEnvelope } from '../../omnifocus/script-result-types.js';
+import {
+  createScriptError,
+  createScriptSuccess,
+  isScriptError,
+  isScriptSuccess,
+  unwrapScriptEnvelope,
+  type ScriptResult,
+} from '../../omnifocus/script-result-types.js';
 import {
   astEnvelopeSchema,
   listResultSchema,
@@ -1246,18 +1253,19 @@ TIME-WINDOW SCOPING:
       const unrecognized = patterns.filter((p) => !KNOWN_PATTERNS.includes(p));
 
       // Fetch slimmed task data in one OmniJS bridge scan (OMN-269)
-      const slimData = await this.fetchSlimmedData(options);
+      const scan = await this.fetchSlimmedData(options);
 
-      if (!slimData) {
+      if (isScriptError(scan)) {
         return createErrorResponseV2(
           'analyze_patterns',
           'EXECUTION_ERROR',
-          'Failed to fetch data from OmniFocus - the data scan errored or timed out before any items were read',
+          `Failed to fetch data from OmniFocus: ${scan.error}`,
           'Check that OmniFocus is running and not blocked by a dialog, then retry',
           undefined,
           { query_time_ms: Date.now() - startTime },
         );
       }
+      const slimData = scan.data;
 
       if (!slimData.tasks || !slimData.projects) {
         return createErrorResponseV2(
@@ -1478,17 +1486,20 @@ TIME-WINDOW SCOPING:
     };
   }
 
-  // OMN-268: returns null when the fetch script fails (timeout, script error,
+  // OMN-268: returns a ScriptError when the fetch script fails (timeout, script error,
   // unusable shape). Returning empty arrays here made a failed scan
   // indistinguishable from an empty database, so every detector downstream
   // reported zero-count "healthy" findings fabricated from data that was never
-  // read. The caller maps null to an EXECUTION_ERROR envelope.
-  private async fetchSlimmedData(options: Record<string, unknown>): Promise<{
-    tasks: SlimTask[];
-    projects: ProjectData[];
-    tags: TagData[];
-    scanMeta: { scannedTotal: number; admittedTotal: number; unreadableTotal: number; cap: number };
-  } | null> {
+  // read. The caller maps the error to an EXECUTION_ERROR envelope
+  // that names the cause.
+  private async fetchSlimmedData(options: Record<string, unknown>): Promise<
+    ScriptResult<{
+      tasks: SlimTask[];
+      projects: ProjectData[];
+      tags: TagData[];
+      scanMeta: { scannedTotal: number; admittedTotal: number; unreadableTotal: number; cap: number };
+    }>
+  > {
     // Number.isFinite (not ||) so an explicit max_tasks of 0 means 0, not 3000
     const parsedMaxTasks = Number(options.max_tasks);
     const maxTasks = Number.isFinite(parsedMaxTasks) ? parsedMaxTasks : 3000;
@@ -1501,17 +1512,17 @@ TIME-WINDOW SCOPING:
 
     if (isScriptError(scriptResult)) {
       this.patternLogger.error('fetchSlimmedData failed', { error: scriptResult.error });
-      return null;
+      return scriptResult;
     }
 
     if (!isScriptSuccess(scriptResult)) {
       this.patternLogger.error('fetchSlimmedData returned unexpected format', { result: scriptResult });
-      return null;
+      return createScriptError('The data scan returned an unexpected format');
     }
 
     const result = scriptResult.data;
     if (!result) {
-      return null;
+      return createScriptError('The data scan returned nothing');
     }
 
     const parsed = (typeof result === 'string' ? JSON.parse(result) : result) as {
@@ -1527,7 +1538,7 @@ TIME-WINDOW SCOPING:
     // inventing coverage from tasks.length (#312 review round 2).
     if (!parsed.scanMeta) {
       this.patternLogger.error('fetchSlimmedData payload has no scanMeta; refusing to invent coverage');
-      return null;
+      return createScriptError('The data scan did not report its coverage');
     }
     const scanMeta = parsed.scanMeta;
 
@@ -1535,11 +1546,11 @@ TIME-WINDOW SCOPING:
     // canonical vocabulary instead of re-interpreting raw JXA renderings
     // (the raw/normalized split had already broken dormant_projects' and
     // review_gaps' status checks — see normalizeProjectStatus).
-    return {
+    return createScriptSuccess({
       ...parsed,
       scanMeta,
       projects: parsed.projects.map((p) => ({ ...p, status: normalizeProjectStatus(p.status) })),
-    };
+    });
   }
 
   private detectDuplicates(tasks: SlimTask[], options: Record<string, unknown>): PatternFinding {

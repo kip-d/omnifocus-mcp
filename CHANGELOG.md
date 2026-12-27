@@ -265,6 +265,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- **A failed `pattern_analysis` says why** — the error now includes the script's own cause (a timeout, a permission
+  problem) instead of a fixed sentence.
 - **Perspectives queries honor `limit` and `offset`** — both were accepted and ignored. They now page the name-sorted
   list, and the response carries `total_count`, `returned_count` and `truncated` like the other lists. Without a `limit`
   every perspective is still returned.
