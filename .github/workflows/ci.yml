@@ -119,6 +119,13 @@ jobs:
         env:
           NODE_ENV: test
 
+      - name: Run unit tests at a month-end evening
+        run: |
+          echo "🌙 Running unit tests as of 2031-01-31 23:30 in Detroit..."
+          npm run test:unit:month-end
+        env:
+          NODE_ENV: test
+
       - name: Run integration tests (simulated - no OmniFocus)
         run: |
           echo "🔄 Running MCP integration tests..."

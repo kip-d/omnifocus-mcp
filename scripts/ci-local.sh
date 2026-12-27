@@ -99,6 +99,7 @@ fi
 # Step 4: Unit tests
 print_step "Unit tests"
 npm run test:quick
+npm run test:unit:month-end
 print_success "Unit tests passed"
 
 # Step 5: Integration tests (SKIPPED in pre-push hook for speed)
