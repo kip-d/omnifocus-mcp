@@ -121,6 +121,23 @@ describe('OMN-270 — productivity_stats projectStats uses real OmniJS counts', 
     expect(row.completed).toBeLessThanOrEqual(row.total);
   });
 
+  it.each(['first', 'last'])(
+    'an empty, recently edited project listed %s does not hide a namesake with tasks',
+    (at) => {
+      const admin = (primaryKey: string, modified: Date | null) => ({
+        id: { primaryKey },
+        name: 'Admin',
+        status: FAKE_PROJECT_STATUS.Active,
+        task: { children: [], modified },
+        completionDate: null,
+      });
+      const busy = admin('p1', null);
+      const empty = admin('p2', new Date());
+      const parsed = runScript([task({}), task({})], at === 'first' ? [empty, busy] : [busy, empty]);
+      expect(parsed.data.projectStats.Admin.total).toBe(2);
+    },
+  );
+
   it('the script text no longer references the JXA-only count API (dead in OmniJS)', () => {
     expect(PRODUCTIVITY_STATS_SCRIPT_V3).not.toMatch(
       /rootTask|numberOfTasks|numberOfAvailableTasks|numberOfCompletedTasks/,

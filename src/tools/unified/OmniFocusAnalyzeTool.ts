@@ -386,6 +386,7 @@ ANALYSIS TYPES:
 - workflow_analysis: Workflow EVIDENCE — whole-DB counters, per-project counts/rates/avgAge, and
   deferral facts (incl. two independent screen counts: over90Days, keywordMatched). It reports
   measurements only; it does not score, rank, or recommend. YOU draw the conclusions.
+  Rates and averages leave out dropped tasks: percentages divide by metadata.measuredTasks, not totalTasks.
 - recurring_tasks: Recurring task patterns and frequencies
 - parse_meeting_notes: Structure meeting action items into OmniFocus.
   PREFERRED: extract the action items YOURSELF, then pass params.items[] —

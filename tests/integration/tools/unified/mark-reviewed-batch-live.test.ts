@@ -12,6 +12,7 @@
  *      lastReviewDate persists on read-back.
  *   1b. Single projectId: success envelope carries reviewInterval and the
  *      advanced nextReviewDate.
+ *   1c. A monthly interval from January 31 lands on February 28, not March 3.
  *   2. Continue-on-error partition (UNGUARDED server — the production contract):
  *      batch [realId, bogusId] → the batch does NOT abort; realId lands in
  *      results.successful, bogusId in results.failed, projects_updated === 1.
@@ -128,6 +129,29 @@ describe('Batch mark_reviewed live (OMN-256 / OMN-286)', () => {
     });
     expect(changes.join('\n')).toContain('Next review date calculated and set to');
     expect(new Date(project.nextReviewDate).getTime()).toBeGreaterThan(new Date(project.lastReviewDate).getTime());
+  }, 120000);
+
+  // ── 1c. A month-end review stays in the next month ──
+  it('a monthly project reviewed on January 31 is next due on February 28', async () => {
+    const id = await createSandboxProject('MonthEnd');
+    const reviews = (params: Record<string, unknown>) =>
+      server.callTool('omnifocus_analyze', {
+        analysis: { type: 'manage_reviews', params: { projectId: id, ...params } },
+      });
+
+    expectOk(
+      await reviews({ operation: 'set_schedule', reviewInterval: { unit: 'month', steps: 1 } }),
+      'set monthly interval',
+    );
+    const res = await reviews({
+      operation: 'mark_reviewed',
+      reviewDate: new Date(2026, 0, 31, 12).toISOString(),
+    });
+    expectOk(res, 'mark_reviewed on January 31');
+    const { project } = res.data.project;
+    expect(project.reviewInterval).toEqual({ unit: 'months', steps: 1 });
+    const next = new Date(project.nextReviewDate);
+    expect([next.getFullYear(), next.getMonth() + 1, next.getDate()]).toEqual([2026, 2, 28]);
   }, 120000);
 
   // ── 2. Continue-on-error partition on an UNGUARDED server (prod contract) ──

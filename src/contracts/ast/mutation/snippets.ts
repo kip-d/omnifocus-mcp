@@ -148,9 +148,12 @@ function resolveProjectFlexible(target) {
 // OMN-249: ONE review-date arithmetic body shared by both entry points below —
 // a future date-math fix (month-end clamping, leap years) lands once. Expects a
 // NORMALIZED plural unit (see normalizeReviewUnit); unknown falls back to
-// weekly (the legacy default both templates carried).
+// weekly (the legacy default both templates carried). A day the target month
+// lacks rolls into the next month; setDate(0) steps back to the last day of the
+// target month (Jan 31 + 1 month = Feb 28, not Mar 3).
 const advanceDateByReviewUnit = `
 function advanceDateByReviewUnit(date, unit, steps) {
+  var day = date.getDate();
   switch (unit) {
     case 'days':
       date.setDate(date.getDate() + steps);
@@ -160,9 +163,11 @@ function advanceDateByReviewUnit(date, unit, steps) {
       break;
     case 'months':
       date.setMonth(date.getMonth() + steps);
+      if (date.getDate() !== day) date.setDate(0);
       break;
     case 'years':
       date.setFullYear(date.getFullYear() + steps);
+      if (date.getDate() !== day) date.setDate(0);
       break;
     default:
       date.setDate(date.getDate() + (steps * 7));

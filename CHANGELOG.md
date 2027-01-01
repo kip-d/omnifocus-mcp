@@ -284,6 +284,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   OmniJS doesn't have. `tagStats` now counts each tag's unfinished tasks (`remaining`, `available`); its
   `completionRate` is gone, since it never reached a client and actually measured the blocked share. A project's
   `hadRecentActivity` now notices edits as well as completions.
+- **Monthly and yearly review dates stay in the target month** — a project reviewed on January 31 with a one-month
+  interval got March 3, skipping February; it now gets February 28. Applies to `mark_reviewed` and `set_schedule`.
+- **`productivity_stats`: an empty project no longer hides a namesake** — project rows are keyed by name, and an empty,
+  recently edited project could replace the row of a same-named project that has tasks.
 - **`mark_reviewed` now advances the next review date** — the script read `reviewInterval.unit.name`, but OmniFocus
   returns `unit` as a string (`'weeks'`), so the calculation threw and the date was left alone. A batch call
   (`projectIds`) said so only in a `Warning:` line in `changes`; a single-project call (`projectId`) returned

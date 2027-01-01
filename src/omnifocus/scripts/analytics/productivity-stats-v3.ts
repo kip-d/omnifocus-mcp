@@ -229,7 +229,8 @@ export const PRODUCTIVITY_STATS_SCRIPT_V3 = `
                   hadActivity = true;
                 }
 
-                if (hadActivity || totalTasks > 0) {
+                // Rows are keyed by name: an empty project must not replace a namesake's row.
+                if (totalTasks > 0 || (hadActivity && !projectStats[projectName])) {
                   projectStats[projectName] = {
                     total: totalTasks,
                     completed: completedTasks,
