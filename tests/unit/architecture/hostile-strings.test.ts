@@ -4,7 +4,7 @@
  * Text spliced raw into a program breaks out of its quotes at the first `"`, backtick or newline: a syntax
  * error at best, someone's task name running as code at worst (OMN-65, 149, 332, 334). This builds every
  * script with each free-text argument set to an ordinary string, then to one that attacks every kind of
- * quoting, and requires the same sequence of tokens. Only the contents of string literals may differ.
+ * quoting and comment, and requires the same sequence of tokens. Only the contents of string literals may differ.
  */
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
@@ -17,7 +17,8 @@ import {
 } from '../../support/generated-scripts.js';
 
 const ORDINARY = 'ordinary';
-const HOSTILE = 'a"b\'c`d${e}\\f\n//g/*h';
+/** Ends every kind of quote, a line comment (newline) and a block comment, with code after each. */
+const HOSTILE = 'a"b\'c`d${e}\\f\n;g()*/;h()//';
 
 /** Constants our own code passes; no tool parameter reaches them. */
 const INTERNAL = ['performanceMode'];
@@ -90,5 +91,13 @@ describe('a hostile string stays inside its string literal', () => {
     expect(raw(HOSTILE)).not.toBe(raw(ORDINARY));
     const escaped = (text: string): string => structure(`const a = ${JSON.stringify(text)}; const b = 1;`);
     expect(escaped(HOSTILE)).toBe(escaped(ORDINARY));
+  });
+
+  it.each([
+    ['a line comment', (text: string) => `// name: ${text}\nconst b = 1;`],
+    ['a comment after code', (text: string) => `const a = 1; // ${text}\nconst b = 1;`],
+    ['a block comment', (text: string) => `/* ${text} */ const b = 1;`],
+  ])('notices raw text in %s', (_where, splice) => {
+    expect(structure(splice(HOSTILE))).not.toBe(structure(splice(ORDINARY)));
   });
 });

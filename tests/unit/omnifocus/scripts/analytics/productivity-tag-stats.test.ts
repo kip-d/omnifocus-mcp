@@ -8,7 +8,7 @@ import { runAnalyticsScript, fakeWorkflowTask, FAKE_TASK_STATUS } from './run-an
 
 const errand = [{ name: 'errand' }];
 
-function tagStats(includeTagStats: boolean): unknown {
+function tagStats(includeTagStats: boolean, extraTasks: unknown[] = []): unknown {
   const parsed = runAnalyticsScript(
     PRODUCTIVITY_STATS_SCRIPT_V3,
     { period: 'week', includeProjectStats: false, includeTagStats },
@@ -19,6 +19,7 @@ function tagStats(includeTagStats: boolean): unknown {
         fakeWorkflowTask({ tags: errand, taskStatus: FAKE_TASK_STATUS.Dropped }),
         fakeWorkflowTask({ tags: errand, completed: true, taskStatus: FAKE_TASK_STATUS.Completed }),
         fakeWorkflowTask({ tags: errand, project: { marker: true } }), // project root row
+        ...extraTasks,
       ],
     },
   ) as { data: { tagStats: unknown } };
@@ -32,6 +33,11 @@ describe('productivity_stats tagStats', () => {
       errand: { available: 1, remaining: 2 },
       home: { available: 0, remaining: 1 },
     });
+  });
+
+  it('counts a tag named like a built-in object property', () => {
+    const stats = tagStats(true, [fakeWorkflowTask({ tags: [{ name: 'constructor' }] })]) as object;
+    expect(Object.entries(stats)).toContainEqual(['constructor', { available: 1, remaining: 1 }]);
   });
 
   it('is empty when not requested', () => {

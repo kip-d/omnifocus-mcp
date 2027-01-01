@@ -200,7 +200,8 @@ const ABOUT_OPEN_WORK = ANALYSES.filter(
 /** pattern_analysis reads at most 3000 tasks and says so in metadata.coverage (OMN-340). */
 const UNCAPPED = ANALYSES.filter(([name]) => name !== 'pattern_analysis');
 
-const VOLATILE = /time|generated|(?:_ms$)/i;
+/** Clock readings, by whole name: a looser match also hides totals such as timeBuckets and estimatedTime. */
+const VOLATILE = /^(?:timestamp|analysisTime|generated\w*|\w+_ms)$/;
 
 const isNamed = (item: unknown): item is { name: string } =>
   typeof (item as { name?: unknown } | null)?.name === 'string';
@@ -284,6 +285,16 @@ describe('population invariants', () => {
   it.each(UNCAPPED)('%s does not depend on the order of a large database', async (...testCase) => {
     const before = await answer(testCase, LARGE);
     expect(differences(before, await answer(testCase, { ...LARGE, tasks: shuffle(LARGE.tasks) }))).toEqual([]);
+  });
+
+  it('skips clock readings but not totals with time in their name', () => {
+    const clock = { timestamp: 1, analysisTime: 1, generated_at: 1, query_time_ms: 1 };
+    const totals = { timeBuckets: { week: 1 }, estimatedTime: 1, timePatterns: 1 };
+    expect([...leaves({ ...clock, ...totals }, false).keys()]).toEqual([
+      '.timeBuckets.week',
+      '.estimatedTime',
+      '.timePatterns',
+    ]);
   });
 
   it('compares answers that have something in them', async () => {

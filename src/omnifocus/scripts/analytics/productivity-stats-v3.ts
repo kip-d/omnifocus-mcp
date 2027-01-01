@@ -99,7 +99,8 @@ export const PRODUCTIVITY_STATS_SCRIPT_V3 = `
           // Per-tag counts of unfinished tasks. Tallied in the loop below: OmniJS
           // Tag has no count properties, and reading tag.availableTasks per tag
           // took ~4.5s against ~0.5s for reading task.tags here.
-          const tagStats = {};
+          // No prototype, so a tag named 'constructor' gets a row like any other.
+          const tagStats = Object.create(null);
 
           // OmniJS: Iterate through all tasks for overall statistics
           flattenedTasks.forEach(task => {
