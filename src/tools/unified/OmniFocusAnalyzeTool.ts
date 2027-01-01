@@ -43,7 +43,7 @@ import {
   SET_SCHEDULE_TYPED_SCHEMA,
 } from '../../omnifocus/script-response-schemas.js';
 import type { RecurringPatternEntry, RecurringByProjectEntry } from '../../omnifocus/response-schemas/read.js';
-import { formatLocalDay, localDateBoundToUTC } from '../../utils/timezone.js';
+import { formatLocalDay, localDateBoundToUTC, localToUTC } from '../../utils/timezone.js';
 import { buildCoverage } from './coverage.js';
 // Script imports (irreducible computation)
 import { PRODUCTIVITY_STATS_SCRIPT_V3 as PRODUCTIVITY_STATS_SCRIPT } from '../../omnifocus/scripts/analytics/productivity-stats-v3.js';
@@ -280,6 +280,16 @@ interface ExtractionResult {
   unparsed: string[];
 }
 
+/**
+ * A reviewDate as the instant to store. A date alone is that LOCAL day at noon, like a completion
+ * date: new Date('2027-03-01') is UTC midnight, still February 28 west of Greenwich.
+ */
+function reviewDateToUTC(reviewDate: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(reviewDate)
+    ? localToUTC(reviewDate, 'completion')
+    : new Date(reviewDate).toISOString();
+}
+
 // Convert string ID to branded ProjectId for type safety
 // The full pattern_analysis detector vocabulary. Module-level and exported so
 // other surfaces that name detectors (e.g. the guided_review prompt's
@@ -370,7 +380,8 @@ export class OmniFocusAnalyzeTool extends BaseTool<typeof AnalyzeSchema, unknown
   description = `Analyze OmniFocus data for insights, patterns, and specialized operations.
 
 ANALYSIS TYPES:
-- productivity_stats: completion counts and rates (incl. completionPercent, the all-time completion rate)
+- productivity_stats: completion counts and rates (incl. completionPercent, the all-time completion rate);
+  tagStats rows are keyed by full tag path ("Parent : Child")
 - task_velocity: Completion trends over time
 - overdue_analysis: Bottleneck identification. Bucket counts, project totals, and
   insights cover the WHOLE overdue population; the returned task-detail arrays hold
@@ -410,6 +421,7 @@ ANALYSIS TYPES:
   - list_for_review's review_summary counts the WHOLE matched population; the returned
     project list holds only the 100 nearest-due (coverage.capped flags when the true
     total exceeds that)
+  - reviewDate: YYYY-MM-DD (that local day, at noon) or YYYY-MM-DD HH:mm (local time)
   - set_schedule accepts reviewInterval: { unit: 'day'|'week'|'month'|'year', steps: positive int }
   - review schedules cannot be removed, only changed: OmniFocus has no "not scheduled
     for review" project state (OMN-41/OMN-58/OMN-273)
@@ -3690,7 +3702,8 @@ TIME-WINDOW SCOPING:
     timer: OperationTimerV2,
   ): Promise<StandardResponseV2<unknown>> {
     const projectIds = compiled.params?.projectIds;
-    const reviewDate = compiled.params?.reviewDate || new Date().toISOString();
+    const requestedDate = compiled.params?.reviewDate;
+    const reviewDate = requestedDate ? reviewDateToUTC(requestedDate) : new Date().toISOString();
 
     // OMN-256: batch path when projectIds is present; single-id path (below)
     // is UNCHANGED — same builder, same schema, same envelope shape.
@@ -3819,7 +3832,7 @@ TIME-WINDOW SCOPING:
     const { script } = await buildSetReviewScheduleScript({
       projectIds: brandedProjectIds,
       reviewInterval: compiled.params?.reviewInterval ?? null,
-      nextReviewDate: compiled.params?.reviewDate ?? null,
+      nextReviewDate: compiled.params?.reviewDate ? reviewDateToUTC(compiled.params.reviewDate) : null,
     });
     const result = await this.execJson(script, SET_SCHEDULE_SCHEMA);
 

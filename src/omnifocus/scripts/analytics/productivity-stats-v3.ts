@@ -102,6 +102,19 @@ export const PRODUCTIVITY_STATS_SCRIPT_V3 = `
           // No prototype, so a tag named 'constructor' gets a row like any other.
           const tagStats = Object.create(null);
 
+          // Rows are labelled by full path ("Work : Online"), since tags under
+          // different parents may share a name. Each tag's path is built once.
+          const tagPaths = Object.create(null);
+          const tagPath = (tag) => {
+            const id = tag.id.primaryKey;
+            if (!tagPaths[id]) {
+              const names = [];
+              for (let t = tag; t; t = t.parent) names.unshift(t.name);
+              tagPaths[id] = names.join(' : ');
+            }
+            return tagPaths[id];
+          };
+
           // OmniJS: Iterate through all tasks for overall statistics
           flattenedTasks.forEach(task => {
             try {
@@ -152,7 +165,8 @@ export const PRODUCTIVITY_STATS_SCRIPT_V3 = `
                   if (includeTagStats) {
                     (task.tags || []).forEach(tag => {
                       if (!tag.name) return;
-                      const row = tagStats[tag.name] || (tagStats[tag.name] = { available: 0, remaining: 0 });
+                      const path = tagPath(tag);
+                      const row = tagStats[path] || (tagStats[path] = { available: 0, remaining: 0 });
                       row.remaining++;
                       if (available) row.available++;
                     });

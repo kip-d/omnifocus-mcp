@@ -6,7 +6,19 @@ import { PRODUCTIVITY_STATS_SCRIPT_V3 } from '../../../../../src/omnifocus/scrip
 import { PRODUCTIVITY_STATS_V3_SCHEMA } from '../../../../../src/omnifocus/response-schemas/analyze.js';
 import { runAnalyticsScript, fakeWorkflowTask, FAKE_TASK_STATUS } from './run-analytics-script.js';
 
-const errand = [{ name: 'errand' }];
+interface FakeTag {
+  id: { primaryKey: string };
+  name: string;
+  parent: FakeTag | null;
+}
+let nextId = 0;
+const tag = (name: string, parent: FakeTag | null = null): FakeTag => ({
+  id: { primaryKey: `tag${nextId++}` },
+  name,
+  parent,
+});
+
+const errand = [tag('errand')];
 
 function tagStats(includeTagStats: boolean, extraTasks: unknown[] = []): unknown {
   const parsed = runAnalyticsScript(
@@ -15,7 +27,7 @@ function tagStats(includeTagStats: boolean, extraTasks: unknown[] = []): unknown
     {
       flattenedTasks: [
         fakeWorkflowTask({ tags: errand }),
-        fakeWorkflowTask({ tags: [...errand, { name: 'home' }], taskStatus: FAKE_TASK_STATUS.Blocked }),
+        fakeWorkflowTask({ tags: [...errand, tag('home')], taskStatus: FAKE_TASK_STATUS.Blocked }),
         fakeWorkflowTask({ tags: errand, taskStatus: FAKE_TASK_STATUS.Dropped }),
         fakeWorkflowTask({ tags: errand, completed: true, taskStatus: FAKE_TASK_STATUS.Completed }),
         fakeWorkflowTask({ tags: errand, project: { marker: true } }), // project root row
@@ -36,8 +48,19 @@ describe('productivity_stats tagStats', () => {
   });
 
   it('counts a tag named like a built-in object property', () => {
-    const stats = tagStats(true, [fakeWorkflowTask({ tags: [{ name: 'constructor' }] })]) as object;
+    const stats = tagStats(true, [fakeWorkflowTask({ tags: [tag('constructor')] })]) as object;
     expect(Object.entries(stats)).toContainEqual(['constructor', { available: 1, remaining: 1 }]);
+  });
+
+  it('keeps tags that share a name apart, by full path', () => {
+    const work = tag('Online', tag('Work'));
+    const play = tag('Online', tag('Play', tag('Home')));
+    const stats = tagStats(true, [fakeWorkflowTask({ tags: [work, play] }), fakeWorkflowTask({ tags: [work] })]);
+    expect(stats).toMatchObject({
+      'Work : Online': { available: 2, remaining: 2 },
+      'Home : Play : Online': { available: 1, remaining: 1 },
+    });
+    expect(stats).not.toHaveProperty('Online');
   });
 
   it('is empty when not requested', () => {

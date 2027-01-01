@@ -13,6 +13,7 @@
  *   1b. Single projectId: success envelope carries reviewInterval and the
  *      advanced nextReviewDate.
  *   1c. A monthly interval from January 31 lands on February 28, not March 3.
+ *   1d. A date-only reviewDate is that local day.
  *   2. Continue-on-error partition (UNGUARDED server — the production contract):
  *      batch [realId, bogusId] → the batch does NOT abort; realId lands in
  *      results.successful, bogusId in results.failed, projects_updated === 1.
@@ -152,6 +153,29 @@ describe('Batch mark_reviewed live (OMN-256 / OMN-286)', () => {
     expect(project.reviewInterval).toEqual({ unit: 'months', steps: 1 });
     const next = new Date(project.nextReviewDate);
     expect([next.getFullYear(), next.getMonth() + 1, next.getDate()]).toEqual([2026, 2, 28]);
+  }, 120000);
+
+  // ── 1d. A date-only reviewDate is that local day, not the evening before ──
+  it('a date-only reviewDate is saved as that local day, and the next review counts from it', async () => {
+    const id = await createSandboxProject('DateOnly');
+    const reviews = (params: Record<string, unknown>) =>
+      server.callTool('omnifocus_analyze', {
+        analysis: { type: 'manage_reviews', params: { projectId: id, ...params } },
+      });
+    const localDay = (value: string): number[] => {
+      const date = new Date(value);
+      return [date.getFullYear(), date.getMonth() + 1, date.getDate()];
+    };
+
+    expectOk(
+      await reviews({ operation: 'set_schedule', reviewInterval: { unit: 'month', steps: 1 } }),
+      'set monthly interval',
+    );
+    const res = await reviews({ operation: 'mark_reviewed', reviewDate: '2026-03-01' });
+    expectOk(res, 'mark_reviewed with a date alone');
+    const { project } = res.data.project;
+    expect(localDay(project.lastReviewDate)).toEqual([2026, 3, 1]);
+    expect(localDay(project.nextReviewDate)).toEqual([2026, 4, 1]);
   }, 120000);
 
   // ── 2. Continue-on-error partition on an UNGUARDED server (prod contract) ──

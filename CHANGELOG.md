@@ -281,9 +281,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   are now left out of those and of `includeRawData` rows. `totalTasks` still counts every task; the new
   `metadata.measuredTasks` is the number the percentages divide by.
 - **`productivity_stats` tag stats are no longer empty** — the script read JXA-only task counts off each tag, which
-  OmniJS doesn't have. `tagStats` now counts each tag's unfinished tasks (`remaining`, `available`); its
-  `completionRate` is gone, since it never reached a client and actually measured the blocked share. A project's
-  `hadRecentActivity` now notices edits as well as completions.
+  OmniJS doesn't have. `tagStats` now counts each tag's unfinished tasks (`remaining`, `available`), keyed by full tag
+  path (`Parent : Child`); its `completionRate` is gone, since it never reached a client and actually measured the
+  blocked share. A project's `hadRecentActivity` now notices edits as well as completions.
+- **A date-only `reviewDate` is that local day** — `manage_reviews` read `2027-03-01` as midnight UTC, so west of
+  Greenwich it saved February 28 and counted the next review from there. It now means noon local time, as completion
+  dates do, for `mark_reviewed` and `set_schedule`.
 - **Monthly and yearly review dates stay in the target month** — a project reviewed on January 31 with a one-month
   interval got March 3, skipping February; it now gets February 28. Applies to `mark_reviewed` and `set_schedule`.
 - **`productivity_stats`: an empty project no longer hides a namesake** — project rows are keyed by name, and an empty,
