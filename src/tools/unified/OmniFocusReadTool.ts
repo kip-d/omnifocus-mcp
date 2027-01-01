@@ -464,7 +464,7 @@ RESPONSE CONTROL:
 - fields (projects): id, name, status, flagged, note, dueDate, deferDate, completionDate, folder, folderPath, folderId, sequential, lastReviewDate, nextReviewDate, reviewInterval, defaultSingletonActionHolder, tags, plannedDate. Returned status values: "active" | "onHold" | "done" | "dropped" (input filters use the transport form status: "on_hold"; the response uses "onHold")
 - includeStats: true (projects) attaches taskCounts {total, available, completed} and nextTask to every row (plus a stats block). These ride on includeStats, NOT on fields — they are attached even when a fields list omits them, so a fields projection combined with includeStats returns the requested fields PLUS these extras. All three taskCounts share one scope — every task in the project at any depth (the project's root task excluded) — so available <= total and completed <= total always hold; available counts actionable-now tasks and 0 reliably means "no workable task". Costs a whole-database task scan regardless of filter/limit — omit it when you only need project identity/metadata
 - sort: [{ field: "dueDate", direction: "asc" }]. Projects support name, flagged, dueDate, deferDate, plannedDate, completionDate (task-only fields like added/modified/estimatedMinutes are rejected with guidance; project sort works even when the sort key is not in fields). Tags/folders reject sort — they are always name/path-sorted.
-- limit/offset: Pagination (default limit: 25, max: 500)
+- limit/offset: Pagination (max: 500). Default limit: 25 for tasks and projects, 100 for folders; tags and perspectives return every row
 - countOnly: true returns only the matching count (metadata.total_count), no rows — for "how many" questions. Valid on tasks, projects, tags, and folders (not perspectives). Skips row materialization (and, for projects, the per-project taskCounts/nextTask enrichment); on tags/folders it mainly trims the response payload, since those scripts already enumerate every row
 - includeProjectRoot: false (default) — project-root rows are excluded from all tasks queries. In OmniFocus a project IS a task (its root task); completing or deleting that root row completes/deletes the PROJECT. Default exclusion prevents accidental project destruction. Set true only when intentionally inspecting project roots. Root rows always carry isProjectRoot: true when opted in (auto-injected regardless of fields selection).
 - fields: isProjectRoot — boolean, true when the task is a project's root task (task.project !== null in OmniJS). Auto-included when includeProjectRoot: true; also requestable explicitly or via details: true.
@@ -1665,11 +1665,22 @@ PERFORMANCE:
         return nameA.localeCompare(nameB);
       });
 
-      return createSuccessResponseV2('perspectives', { perspectives }, undefined, {
-        ...timer.toMetadata(),
-        ...parsedResult.metadata,
-        operation: 'list',
-      });
+      // Page after the sort, as tags and folders do; no limit returns every perspective.
+      const offset = compiled.offset ?? 0;
+      const page = perspectives.slice(offset, offset + (compiled.limit ?? perspectives.length));
+
+      return createListResponseV2(
+        'perspectives',
+        page,
+        'perspectives',
+        {
+          ...timer.toMetadata(),
+          ...parsedResult.metadata,
+          operation: 'list',
+          ...(compiled.limit !== undefined || offset > 0 ? { offset } : {}),
+        },
+        { population: perspectives.length, offset },
+      );
     } catch (error) {
       return createErrorResponseV2(
         'perspectives',

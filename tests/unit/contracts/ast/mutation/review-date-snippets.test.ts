@@ -36,16 +36,31 @@ describe('OMN-249 — next-review-date path parity (typed instance vs raw spec)'
   for (const c of CASES) {
     it(`${c.typedUnit}/${c.steps}: both paths produce the same date`, () => {
       const fns = loadSnippets();
-      const viaTyped = fns.calculateNextReviewDate({ unit: { name: c.typedUnit }, steps: c.steps }, BASE) as Date;
+      const viaTyped = fns.calculateNextReviewDate({ unit: c.typedUnit, steps: c.steps }, BASE) as Date;
       const viaSpec = fns.calculateNextReviewFromSpec({ unit: c.specUnit, steps: c.steps }, BASE) as Date;
       expect(viaTyped.toISOString()).toBe(c.expected);
       expect(viaSpec.toISOString()).toBe(c.expected);
     });
   }
 
+  it.each([
+    ['Jan 31 + 1 month', 'month', 1, [2027, 0, 31], [2027, 1, 28]],
+    ['Jan 31 + 1 month in a leap year', 'month', 1, [2028, 0, 31], [2028, 1, 29]],
+    ['Aug 31 + 1 month', 'month', 1, [2027, 7, 31], [2027, 8, 30]],
+    ['Dec 31 + 2 months', 'month', 2, [2026, 11, 31], [2027, 1, 28]],
+    ['Jan 31 + 2 months', 'month', 2, [2027, 0, 31], [2027, 2, 31]],
+    ['Feb 29 + 1 year', 'year', 1, [2028, 1, 29], [2029, 1, 28]],
+  ] as const)('%s stays in the target month on BOTH paths', (_name, unit, steps, from, to) => {
+    const fns = loadSnippets();
+    const base = new Date(from[0], from[1], from[2], 12).toISOString();
+    const expected = new Date(to[0], to[1], to[2], 12).toISOString();
+    expect((fns.calculateNextReviewDate({ unit: `${unit}s`, steps }, base) as Date).toISOString()).toBe(expected);
+    expect((fns.calculateNextReviewFromSpec({ unit, steps }, base) as Date).toISOString()).toBe(expected);
+  });
+
   it('unknown units fall back to weekly on BOTH paths (legacy default)', () => {
     const fns = loadSnippets();
-    const viaTyped = fns.calculateNextReviewDate({ unit: { name: 'fortnights' }, steps: 2 }, BASE) as Date;
+    const viaTyped = fns.calculateNextReviewDate({ unit: 'fortnights', steps: 2 }, BASE) as Date;
     const viaSpec = fns.calculateNextReviewFromSpec({ unit: 'fortnights', steps: 2 }, BASE) as Date;
     expect(viaTyped.toISOString()).toBe('2026-07-15T12:00:00.000Z');
     expect(viaSpec.toISOString()).toBe(viaTyped.toISOString());

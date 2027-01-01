@@ -368,7 +368,7 @@ export const PerspectiveSummarySchema = z
  *   ruleData.unit stays null (parseRuleString/inferFrequencyFromName return null).
  *   z.string().optional() was WRONG: it fails on null (OMN-158 Task 2 spec-review correction).
  * repetitionRule.method: optional + nullable. Set only when repetitionRule.method exists on the
- *   OmniJS object; the value may be null (method.name || null path).
+ *   OmniJS object; the value is null for an unrecognized enum member.
  */
 export const RecurringTaskRowSchema = z
   .object({
@@ -382,7 +382,7 @@ export const RecurringTaskRowSchema = z
         steps: z.number(),
         ruleString: z.string().optional(),
         _inferenceSource: z.string().optional(),
-        method: z.string().nullable().optional(), // optional; null when method.name resolves to null
+        method: z.string().nullable().optional(), // optional; null for an unrecognized enum member
       })
       .strict(),
     frequency: z.string(),

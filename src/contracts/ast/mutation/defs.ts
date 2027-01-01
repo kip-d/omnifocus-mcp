@@ -1511,7 +1511,7 @@ export function buildMarkProjectReviewedProgram(data: MarkProjectReviewedInput):
       success: json(true),
       // Builder-internal read-back expression — no user data (raw() trust model).
       project: raw(
-        "{ id: proj.id.primaryKey, name: proj.name, lastReviewDate: proj.lastReviewDate ? proj.lastReviewDate.toISOString() : null, nextReviewDate: proj.nextReviewDate ? proj.nextReviewDate.toISOString() : null, reviewInterval: proj.reviewInterval ? { unit: proj.reviewInterval.unit ? proj.reviewInterval.unit.name : 'weeks', steps: proj.reviewInterval.steps || 1 } : null }",
+        "{ id: proj.id.primaryKey, name: proj.name, lastReviewDate: proj.lastReviewDate ? proj.lastReviewDate.toISOString() : null, nextReviewDate: proj.nextReviewDate ? proj.nextReviewDate.toISOString() : null, reviewInterval: proj.reviewInterval ? { unit: proj.reviewInterval.unit || 'weeks', steps: proj.reviewInterval.steps || 1 } : null }",
       ),
       changes: ref('changes'),
       message: raw('"Project \'" + proj.name + "\' marked as reviewed"'),

@@ -45,7 +45,7 @@ interface FakeProject {
   name: string;
   lastReviewDate: Date | null;
   nextReviewDate: Date | null;
-  reviewInterval: { unit: { name: string }; steps: number } | null;
+  reviewInterval: { unit: string; steps: number } | null;
 }
 
 function makeProject(reviewInterval: FakeProject['reviewInterval']): FakeProject {
@@ -80,7 +80,7 @@ const REVIEW_DATE = '2026-07-01T12:00:00.000Z';
 
 describe('mark-project-reviewed — behavior goldens (exact JSON, vm-executed)', () => {
   it('with a months interval: sets lastReviewDate, advances nextReviewDate, exact envelope', async () => {
-    const project = makeProject({ unit: { name: 'months' }, steps: 2 });
+    const project = makeProject({ unit: 'months', steps: 2 });
     const script = await buildScript({ projectId: 'p1', reviewDate: REVIEW_DATE, updateNextReviewDate: true });
     const parsed = runScript(script, project);
 
@@ -107,7 +107,7 @@ describe('mark-project-reviewed — behavior goldens (exact JSON, vm-executed)',
   });
 
   it('weeks interval advances by steps*7 days', async () => {
-    const project = makeProject({ unit: { name: 'weeks' }, steps: 3 });
+    const project = makeProject({ unit: 'weeks', steps: 3 });
     const script = await buildScript({ projectId: 'p1', reviewDate: REVIEW_DATE, updateNextReviewDate: true });
     const parsed = runScript(script, project) as { project: { nextReviewDate: string } };
     expect(parsed.project.nextReviewDate).toBe('2026-07-22T12:00:00.000Z');
@@ -137,7 +137,7 @@ describe('mark-project-reviewed — behavior goldens (exact JSON, vm-executed)',
   });
 
   it('updateNextReviewDate:false skips the interval math even when an interval exists', async () => {
-    const project = makeProject({ unit: { name: 'days' }, steps: 5 });
+    const project = makeProject({ unit: 'days', steps: 5 });
     const script = await buildScript({ projectId: 'p1', reviewDate: REVIEW_DATE, updateNextReviewDate: false });
     const parsed = runScript(script, project) as { changes: string[]; project: { nextReviewDate: string | null } };
     expect(parsed.changes).toEqual([`Last review date set to ${REVIEW_DATE}`]);

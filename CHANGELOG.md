@@ -265,6 +265,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- **A script that dies names the reason** — when `osascript` exits with an error, its own explanation ("Not authorized
+  to send Apple events…") is now part of the message. Batch, bulk delete, diagnostics and analyses said only "failed
+  with code 1".
+- **A failed `pattern_analysis` says why** — the error now includes the script's own cause (a timeout, a permission
+  problem) instead of a fixed sentence.
+- **Perspectives queries honor `limit` and `offset`** — both were accepted and ignored. They now page the name-sorted
+  list, and the response carries `total_count`, `returned_count` and `truncated` like the other lists. Without a `limit`
+  every perspective is still returned.
+- **`omnifocus_read` rejects unknown keys everywhere** — an unknown key beside `query`, inside `filters.tags` or inside
+  a `sort` entry was silently dropped, so `tags: { any: [...], nne: [...] }` returned broader results with no error. It
+  is now rejected by name, as in the rest of the schema.
+- **`workflow_analysis` rates and averages leave out dropped tasks** — dropped tasks were in every percentage's
+  denominator, in average age and in the per-project and per-tag rows, so abandoned work diluted the overdue rate. They
+  are now left out of those and of `includeRawData` rows. `totalTasks` still counts every task; the new
+  `metadata.measuredTasks` is the number the percentages divide by.
+- **`productivity_stats` tag stats are no longer empty** — the script read JXA-only task counts off each tag, which
+  OmniJS doesn't have. `tagStats` now counts each tag's unfinished tasks (`remaining`, `available`), keyed by full tag
+  path (`Parent : Child`); its `completionRate` is gone, since it never reached a client and actually measured the
+  blocked share. A project's `hadRecentActivity` now notices edits as well as completions.
+- **A date-only `reviewDate` is that local day** — `manage_reviews` read `2027-03-01` as midnight UTC, so west of
+  Greenwich it saved February 28 and counted the next review from there. It now means noon local time, as completion
+  dates do, for `mark_reviewed` and `set_schedule`.
+- **Monthly and yearly review dates stay in the target month** — a project reviewed on January 31 with a one-month
+  interval got March 3, skipping February; it now gets February 28. Applies to `mark_reviewed` and `set_schedule`.
+- **`productivity_stats`: an empty project no longer hides a namesake** — project rows are keyed by name, and an empty,
+  recently edited project could replace the row of a same-named project that has tasks.
+- **`mark_reviewed` now advances the next review date** — the script read `reviewInterval.unit.name`, but OmniFocus
+  returns `unit` as a string (`'weeks'`), so the calculation threw and the date was left alone. A batch call
+  (`projectIds`) said so only in a `Warning:` line in `changes`; a single-project call (`projectId`) returned
+  `SCRIPT_ERROR` although the review had been saved, which invited a retry. Two more reads of properties OmniJS doesn't
+  have are corrected: `recurring_tasks` now reports each rule's `method` (it was always `null`), and the project cache
+  warmer reads `parentFolder`.
 - **Removed an invented support contact and documentation links; corrected the "becomes midnight" date message**
   (OMN-409, AUDIT #90, part of #91) — the error taxonomy's internal-error branch and the permission branches in
   `src/utils/error-recovery.ts` and `src/tools/base.ts` set `support@omnifocus.com` and `docs.omnifocus.com` links, a

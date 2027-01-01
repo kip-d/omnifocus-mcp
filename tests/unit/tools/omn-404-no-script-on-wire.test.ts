@@ -94,7 +94,7 @@ describe('OMN-404: error responses never carry the generated script', () => {
     const res = (await tool.execute({ query: { type: 'tasks', filters: { flagged: true }, limit: 3 } })) as any;
 
     expect(res.success).toBe(false);
-    expect(res.error.message).toContain('Script execution failed with code 1');
+    expect(res.error.message).toContain(`Script execution failed with code 1: ${STDERR}`);
     expect(res.error.details.stderr).toBe(STDERR);
     expect(keysDeep(res.error)).not.toContain('script');
     // Content, not key names: the script must not appear under ANY key.

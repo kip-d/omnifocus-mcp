@@ -11,7 +11,14 @@ import {
   OperationTimerV2,
   StandardResponseV2,
 } from '../../utils/response-format.js';
-import { isScriptError, isScriptSuccess, unwrapScriptEnvelope } from '../../omnifocus/script-result-types.js';
+import {
+  createScriptError,
+  createScriptSuccess,
+  isScriptError,
+  isScriptSuccess,
+  unwrapScriptEnvelope,
+  type ScriptResult,
+} from '../../omnifocus/script-result-types.js';
 import {
   astEnvelopeSchema,
   listResultSchema,
@@ -36,7 +43,7 @@ import {
   SET_SCHEDULE_TYPED_SCHEMA,
 } from '../../omnifocus/script-response-schemas.js';
 import type { RecurringPatternEntry, RecurringByProjectEntry } from '../../omnifocus/response-schemas/read.js';
-import { formatLocalDay, localDateBoundToUTC } from '../../utils/timezone.js';
+import { formatLocalDay, localDateBoundToUTC, localToUTC } from '../../utils/timezone.js';
 import { buildCoverage } from './coverage.js';
 // Script imports (irreducible computation)
 import { PRODUCTIVITY_STATS_SCRIPT_V3 as PRODUCTIVITY_STATS_SCRIPT } from '../../omnifocus/scripts/analytics/productivity-stats-v3.js';
@@ -273,6 +280,16 @@ interface ExtractionResult {
   unparsed: string[];
 }
 
+/**
+ * A reviewDate as the instant to store. A date alone is that LOCAL day at noon, like a completion
+ * date: new Date('2027-03-01') is UTC midnight, still February 28 west of Greenwich.
+ */
+function reviewDateToUTC(reviewDate: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(reviewDate)
+    ? localToUTC(reviewDate, 'completion')
+    : new Date(reviewDate).toISOString();
+}
+
 // Convert string ID to branded ProjectId for type safety
 // The full pattern_analysis detector vocabulary. Module-level and exported so
 // other surfaces that name detectors (e.g. the guided_review prompt's
@@ -363,7 +380,8 @@ export class OmniFocusAnalyzeTool extends BaseTool<typeof AnalyzeSchema, unknown
   description = `Analyze OmniFocus data for insights, patterns, and specialized operations.
 
 ANALYSIS TYPES:
-- productivity_stats: completion counts and rates (incl. completionPercent, the all-time completion rate)
+- productivity_stats: completion counts and rates (incl. completionPercent, the all-time completion rate);
+  tagStats rows are keyed by full tag path ("Parent : Child")
 - task_velocity: Completion trends over time
 - overdue_analysis: Bottleneck identification. Bucket counts, project totals, and
   insights cover the WHOLE overdue population; the returned task-detail arrays hold
@@ -379,6 +397,7 @@ ANALYSIS TYPES:
 - workflow_analysis: Workflow EVIDENCE — whole-DB counters, per-project counts/rates/avgAge, and
   deferral facts (incl. two independent screen counts: over90Days, keywordMatched). It reports
   measurements only; it does not score, rank, or recommend. YOU draw the conclusions.
+  Rates and averages leave out dropped tasks: percentages divide by metadata.measuredTasks, not totalTasks.
 - recurring_tasks: Recurring task patterns and frequencies
 - parse_meeting_notes: Structure meeting action items into OmniFocus.
   PREFERRED: extract the action items YOURSELF, then pass params.items[] —
@@ -402,6 +421,7 @@ ANALYSIS TYPES:
   - list_for_review's review_summary counts the WHOLE matched population; the returned
     project list holds only the 100 nearest-due (coverage.capped flags when the true
     total exceeds that)
+  - reviewDate: YYYY-MM-DD (that local day, at noon) or YYYY-MM-DD HH:mm (local time)
   - set_schedule accepts reviewInterval: { unit: 'day'|'week'|'month'|'year', steps: positive int }
   - review schedules cannot be removed, only changed: OmniFocus has no "not scheduled
     for review" project state (OMN-41/OMN-58/OMN-273)
@@ -1246,18 +1266,19 @@ TIME-WINDOW SCOPING:
       const unrecognized = patterns.filter((p) => !KNOWN_PATTERNS.includes(p));
 
       // Fetch slimmed task data in one OmniJS bridge scan (OMN-269)
-      const slimData = await this.fetchSlimmedData(options);
+      const scan = await this.fetchSlimmedData(options);
 
-      if (!slimData) {
+      if (isScriptError(scan)) {
         return createErrorResponseV2(
           'analyze_patterns',
           'EXECUTION_ERROR',
-          'Failed to fetch data from OmniFocus - the data scan errored or timed out before any items were read',
+          `Failed to fetch data from OmniFocus: ${scan.error}`,
           'Check that OmniFocus is running and not blocked by a dialog, then retry',
           undefined,
           { query_time_ms: Date.now() - startTime },
         );
       }
+      const slimData = scan.data;
 
       if (!slimData.tasks || !slimData.projects) {
         return createErrorResponseV2(
@@ -1478,17 +1499,20 @@ TIME-WINDOW SCOPING:
     };
   }
 
-  // OMN-268: returns null when the fetch script fails (timeout, script error,
+  // OMN-268: returns a ScriptError when the fetch script fails (timeout, script error,
   // unusable shape). Returning empty arrays here made a failed scan
   // indistinguishable from an empty database, so every detector downstream
   // reported zero-count "healthy" findings fabricated from data that was never
-  // read. The caller maps null to an EXECUTION_ERROR envelope.
-  private async fetchSlimmedData(options: Record<string, unknown>): Promise<{
-    tasks: SlimTask[];
-    projects: ProjectData[];
-    tags: TagData[];
-    scanMeta: { scannedTotal: number; admittedTotal: number; unreadableTotal: number; cap: number };
-  } | null> {
+  // read. The caller maps the error to an EXECUTION_ERROR envelope
+  // that names the cause.
+  private async fetchSlimmedData(options: Record<string, unknown>): Promise<
+    ScriptResult<{
+      tasks: SlimTask[];
+      projects: ProjectData[];
+      tags: TagData[];
+      scanMeta: { scannedTotal: number; admittedTotal: number; unreadableTotal: number; cap: number };
+    }>
+  > {
     // Number.isFinite (not ||) so an explicit max_tasks of 0 means 0, not 3000
     const parsedMaxTasks = Number(options.max_tasks);
     const maxTasks = Number.isFinite(parsedMaxTasks) ? parsedMaxTasks : 3000;
@@ -1501,17 +1525,17 @@ TIME-WINDOW SCOPING:
 
     if (isScriptError(scriptResult)) {
       this.patternLogger.error('fetchSlimmedData failed', { error: scriptResult.error });
-      return null;
+      return scriptResult;
     }
 
     if (!isScriptSuccess(scriptResult)) {
       this.patternLogger.error('fetchSlimmedData returned unexpected format', { result: scriptResult });
-      return null;
+      return createScriptError('The data scan returned an unexpected format');
     }
 
     const result = scriptResult.data;
     if (!result) {
-      return null;
+      return createScriptError('The data scan returned nothing');
     }
 
     const parsed = (typeof result === 'string' ? JSON.parse(result) : result) as {
@@ -1527,7 +1551,7 @@ TIME-WINDOW SCOPING:
     // inventing coverage from tasks.length (#312 review round 2).
     if (!parsed.scanMeta) {
       this.patternLogger.error('fetchSlimmedData payload has no scanMeta; refusing to invent coverage');
-      return null;
+      return createScriptError('The data scan did not report its coverage');
     }
     const scanMeta = parsed.scanMeta;
 
@@ -1535,11 +1559,11 @@ TIME-WINDOW SCOPING:
     // canonical vocabulary instead of re-interpreting raw JXA renderings
     // (the raw/normalized split had already broken dormant_projects' and
     // review_gaps' status checks — see normalizeProjectStatus).
-    return {
+    return createScriptSuccess({
       ...parsed,
       scanMeta,
       projects: parsed.projects.map((p) => ({ ...p, status: normalizeProjectStatus(p.status) })),
-    };
+    });
   }
 
   private detectDuplicates(tasks: SlimTask[], options: Record<string, unknown>): PatternFinding {
@@ -2024,7 +2048,7 @@ TIME-WINDOW SCOPING:
 
     const deadlineInfo = {
       overdue_count: findings.overdue.length,
-      overdue_samples: findings.overdue.slice(0, 5),
+      overdue_samples: [...findings.overdue].sort((a, b) => b.days_overdue - a.days_overdue).slice(0, 5),
       due_today_count: findings.due_today.length,
       due_this_week_count: findings.due_this_week.length,
     };
@@ -2337,6 +2361,7 @@ TIME-WINDOW SCOPING:
         data: includeRawData ? v3Data.data : undefined,
         metadata: {
           totalTasks: v3Data.totalTasks || 0,
+          measuredTasks: v3Data.measuredTasks,
           totalProjects: v3Data.totalProjects || 0,
           analysisTime: v3Data.analysisTime || 0,
           dataPoints: v3Data.dataPoints || 0,
@@ -2400,14 +2425,15 @@ TIME-WINDOW SCOPING:
    */
   private extractWorkflowKeyFindings(data: {
     patterns?: unknown;
-    metadata?: { totalTasks?: number; totalProjects?: number };
+    metadata?: { measuredTasks?: number; totalProjects?: number };
   }): string[] {
     const findings: string[] = [];
 
     const metrics = (data.patterns as { workflowMetrics?: Record<string, unknown> } | undefined)?.workflowMetrics;
     const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined);
 
-    const total = data.metadata?.totalTasks ?? 0;
+    // The percentages' own denominator, so the counts rebuilt below are the ones the script counted.
+    const total = data.metadata?.measuredTasks ?? 0;
     const availablePct = num(metrics?.availablePercentage);
     const overduePct = num(metrics?.overduePercentage);
     const blockedPct = num(metrics?.blockedPercentage);
@@ -3676,7 +3702,8 @@ TIME-WINDOW SCOPING:
     timer: OperationTimerV2,
   ): Promise<StandardResponseV2<unknown>> {
     const projectIds = compiled.params?.projectIds;
-    const reviewDate = compiled.params?.reviewDate || new Date().toISOString();
+    const requestedDate = compiled.params?.reviewDate;
+    const reviewDate = requestedDate ? reviewDateToUTC(requestedDate) : new Date().toISOString();
 
     // OMN-256: batch path when projectIds is present; single-id path (below)
     // is UNCHANGED — same builder, same schema, same envelope shape.
@@ -3805,7 +3832,7 @@ TIME-WINDOW SCOPING:
     const { script } = await buildSetReviewScheduleScript({
       projectIds: brandedProjectIds,
       reviewInterval: compiled.params?.reviewInterval ?? null,
-      nextReviewDate: compiled.params?.reviewDate ?? null,
+      nextReviewDate: compiled.params?.reviewDate ? reviewDateToUTC(compiled.params.reviewDate) : null,
     });
     const result = await this.execJson(script, SET_SCHEDULE_SCHEMA);
 

@@ -96,6 +96,25 @@ export const PRODUCTIVITY_STATS_SCRIPT_V3 = `
           let completedInPeriod = 0;
           let overdueCount = 0;
 
+          // Per-tag counts of unfinished tasks. Tallied in the loop below: OmniJS
+          // Tag has no count properties, and reading tag.availableTasks per tag
+          // took ~4.5s against ~0.5s for reading task.tags here.
+          // No prototype, so a tag named 'constructor' gets a row like any other.
+          const tagStats = Object.create(null);
+
+          // Rows are labelled by full path ("Work : Online"), since tags under
+          // different parents may share a name. Each tag's path is built once.
+          const tagPaths = Object.create(null);
+          const tagPath = (tag) => {
+            const id = tag.id.primaryKey;
+            if (!tagPaths[id]) {
+              const names = [];
+              for (let t = tag; t; t = t.parent) names.unshift(t.name);
+              tagPaths[id] = names.join(' : ');
+            }
+            return tagPaths[id];
+          };
+
           // OmniJS: Iterate through all tasks for overall statistics
           flattenedTasks.forEach(task => {
             try {
@@ -137,8 +156,20 @@ export const PRODUCTIVITY_STATS_SCRIPT_V3 = `
                   const deferDate = task.deferDate;
                   const isDeferred = deferDate && deferDate.getTime() > nowTime;
 
-                  if (!blocked && !isDeferred) {
+                  const available = !blocked && !isDeferred;
+
+                  if (available) {
                     totalAvailable++;
+                  }
+
+                  if (includeTagStats) {
+                    (task.tags || []).forEach(tag => {
+                      if (!tag.name) return;
+                      const path = tagPath(tag);
+                      const row = tagStats[path] || (tagStats[path] = { available: 0, remaining: 0 });
+                      row.remaining++;
+                      if (available) row.available++;
+                    });
                   }
 
                   // Check if overdue (has due date in the past)
@@ -203,7 +234,7 @@ export const PRODUCTIVITY_STATS_SCRIPT_V3 = `
 
                 // Check if project had activity in the period
                 const completionDate = project.completionDate;
-                const modificationDate = project.modified;
+                const modificationDate = project.task.modified; // Project itself has no modified date
 
                 let hadActivity = false;
                 if (completionDate && completionDate.getTime() >= periodStartTime) {
@@ -212,7 +243,8 @@ export const PRODUCTIVITY_STATS_SCRIPT_V3 = `
                   hadActivity = true;
                 }
 
-                if (hadActivity || totalTasks > 0) {
+                // Rows are keyed by name: an empty project must not replace a namesake's row.
+                if (totalTasks > 0 || (hadActivity && !projectStats[projectName])) {
                   projectStats[projectName] = {
                     total: totalTasks,
                     completed: completedTasks,
@@ -225,31 +257,6 @@ export const PRODUCTIVITY_STATS_SCRIPT_V3 = `
                 }
               } catch (e) {
                 // Skip projects that cause errors
-              }
-            });
-          }
-
-          // Tag statistics
-          const tagStats = {};
-          if (includeTagStats) {
-            flattenedTags.forEach(tag => {
-              try {
-                const tagName = tag.name;
-                if (!tagName) return;
-
-                const availableCount = tag.availableTaskCount || 0;
-                const remainingCount = tag.remainingTaskCount || 0;
-
-                if (availableCount > 0 || remainingCount > 0) {
-                  tagStats[tagName] = {
-                    available: availableCount,
-                    remaining: remainingCount,
-                    completionRate: remainingCount > 0 ?
-                      ((remainingCount - availableCount) / remainingCount * 100).toFixed(1) : '100.0'
-                  };
-                }
-              } catch (e) {
-                // Skip tags that cause errors
               }
             });
           }

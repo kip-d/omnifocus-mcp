@@ -36,7 +36,7 @@ beforeEach(() => {
 });
 
 interface FakeReviewInterval {
-  unit: { name: string };
+  unit: string;
   steps: number;
 }
 
@@ -65,8 +65,8 @@ const REVIEW_DATE = '2026-07-01T12:00:00.000Z';
 
 describe('mark-projects-reviewed batch — behavior goldens (exact JSON, vm-executed)', () => {
   it('two projects, both found, both with intervals: exact envelope', async () => {
-    const alpha = makeProject('p1', 'Alpha', { unit: { name: 'months' }, steps: 2 });
-    const beta = makeProject('p2', 'Beta', { unit: { name: 'weeks' }, steps: 1 });
+    const alpha = makeProject('p1', 'Alpha', { unit: 'months', steps: 2 });
+    const beta = makeProject('p2', 'Beta', { unit: 'weeks', steps: 1 });
     const { script } = await buildMarkProjectsReviewedScript({
       projectIds: ['p1', 'p2'],
       reviewDate: REVIEW_DATE,
@@ -140,7 +140,7 @@ describe('mark-projects-reviewed batch — behavior goldens (exact JSON, vm-exec
   });
 
   it('updateNextReviewDate:false skips the interval math even when an interval exists', async () => {
-    const project = makeProject('p1', 'Alpha', { unit: { name: 'days' }, steps: 5 });
+    const project = makeProject('p1', 'Alpha', { unit: 'days', steps: 5 });
     const { script } = await buildMarkProjectsReviewedScript({
       projectIds: ['p1'],
       reviewDate: REVIEW_DATE,
@@ -155,7 +155,7 @@ describe('mark-projects-reviewed batch — behavior goldens (exact JSON, vm-exec
   });
 
   it('mixed batch: found + missing ids partition into successful/failed, continue-on-error', async () => {
-    const alpha = makeProject('p1', 'Alpha', { unit: { name: 'weeks' }, steps: 1 });
+    const alpha = makeProject('p1', 'Alpha', { unit: 'weeks', steps: 1 });
     const { script } = await buildMarkProjectsReviewedScript({
       projectIds: ['p1', 'ghost'],
       reviewDate: REVIEW_DATE,
@@ -191,7 +191,7 @@ describe('mark-projects-reviewed batch — behavior goldens (exact JSON, vm-exec
     // project.lastReviewDate = new Date('bad') (Invalid Date) BEFORE the
     // toISOString() read-back threw, corrupting the live object while the row
     // was reported as failed. The guard now throws before any assignment.
-    const alpha = makeProject('p1', 'Alpha', { unit: { name: 'weeks' }, steps: 1 });
+    const alpha = makeProject('p1', 'Alpha', { unit: 'weeks', steps: 1 });
     const { script } = await buildMarkProjectsReviewedScript({
       projectIds: ['p1'],
       reviewDate: 'not-a-date',

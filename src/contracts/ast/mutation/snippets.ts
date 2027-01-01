@@ -148,9 +148,12 @@ function resolveProjectFlexible(target) {
 // OMN-249: ONE review-date arithmetic body shared by both entry points below —
 // a future date-math fix (month-end clamping, leap years) lands once. Expects a
 // NORMALIZED plural unit (see normalizeReviewUnit); unknown falls back to
-// weekly (the legacy default both templates carried).
+// weekly (the legacy default both templates carried). A day the target month
+// lacks rolls into the next month; setDate(0) steps back to the last day of the
+// target month (Jan 31 + 1 month = Feb 28, not Mar 3).
 const advanceDateByReviewUnit = `
 function advanceDateByReviewUnit(date, unit, steps) {
+  var day = date.getDate();
   switch (unit) {
     case 'days':
       date.setDate(date.getDate() + steps);
@@ -160,9 +163,11 @@ function advanceDateByReviewUnit(date, unit, steps) {
       break;
     case 'months':
       date.setMonth(date.getMonth() + steps);
+      if (date.getDate() !== day) date.setDate(0);
       break;
     case 'years':
       date.setFullYear(date.getFullYear() + steps);
+      if (date.getDate() !== day) date.setDate(0);
       break;
     default:
       date.setDate(date.getDate() + (steps * 7));
@@ -171,7 +176,9 @@ function advanceDateByReviewUnit(date, unit, steps) {
 }`;
 
 // mark_reviewed entry point (OMN-106): thin adapter over the shared body,
-// reading the TYPED OmniJS instance dialect (reviewInterval.unit.name).
+// reading the live OmniJS instance, whose reviewInterval.unit is a plural STRING
+// ('weeks'), not an enum object: reading .unit.name gave undefined, so the
+// normalizer threw and no next review date was ever set.
 // Wire behavior pinned by the mark-reviewed vm goldens + the OMN-249 parity
 // tests.
 const calculateNextReviewDate = `
@@ -179,8 +186,7 @@ function calculateNextReviewDate(reviewInterval, fromDate) {
   if (!reviewInterval) {
     return null;
   }
-  var unitName = reviewInterval.unit ? reviewInterval.unit.name : 'weeks';
-  return advanceDateByReviewUnit(new Date(fromDate), normalizeReviewUnit(unitName), reviewInterval.steps || 1);
+  return advanceDateByReviewUnit(new Date(fromDate), normalizeReviewUnit(reviewInterval.unit || 'weeks'), reviewInterval.steps || 1);
 }`;
 
 // The mark-reviewed mutation body (OMN-106): sets lastReviewDate, optionally

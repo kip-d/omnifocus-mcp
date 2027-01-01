@@ -280,6 +280,41 @@ const plugin = {
         };
       },
     },
+
+    'no-utc-day-key': {
+      meta: {
+        type: 'problem',
+        docs: {
+          description:
+            'Ban cutting a day out of toISOString(): that is the UTC day, which is already tomorrow in the evening west of Greenwich (OMN-334, OMN-351).',
+        },
+        schema: [],
+        messages: {
+          utcDay:
+            'Cutting toISOString() gives the UTC day, not the local one. Use formatLocalDay / localDayKey from src/utils/timezone.ts; in a generated script use the local getFullYear / getMonth / getDate.',
+        },
+      },
+      // Bans a shape that must not occur in src/, so there is nothing to monitor
+      // (see no-whose-where).
+      create(context) {
+        const CUTS = new Set(['split', 'slice', 'substring', 'substr']);
+        const IN_SCRIPT = /\.toISOString\(\)\s*(\?\.|\.)\s*(split|slice|substring|substr)\(/;
+        const unwrap = (node) => (node.type === 'ChainExpression' ? node.expression : node);
+        const calls = (node) =>
+          node.type === 'CallExpression' && node.callee.type === 'MemberExpression' ? node.callee.property.name : null;
+        return {
+          CallExpression(node) {
+            if (CUTS.has(calls(node)) && calls(unwrap(node.callee.object)) === 'toISOString') {
+              context.report({ node, messageId: 'utcDay' });
+            }
+          },
+          // Generated JXA/OmniJS is template text, invisible to the check above.
+          TemplateElement(node) {
+            if (IN_SCRIPT.test(node.value.raw)) context.report({ node, messageId: 'utcDay' });
+          },
+        };
+      },
+    },
   },
 };
 

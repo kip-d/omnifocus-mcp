@@ -180,6 +180,9 @@ export const WORKFLOW_ANALYSIS_V3 = `
           // collection length survives only as the loop bound / dataPoints.
           const maxTasksToProcess = allTaskCount;
           let totalTasks = 0;
+          // Tasks that are not dropped: what the loop measures, and so the
+          // denominator of every percentage. totalTasks stays the whole census.
+          let measuredTasks = 0;
 
           for (let i = 0; i < maxTasksToProcess; i++) {
             const task = allTasks[i];
@@ -208,6 +211,13 @@ export const WORKFLOW_ANALYSIS_V3 = `
               }
 
               totalTasks++;
+
+              // Dropped tasks (and tasks in dropped projects) are abandoned work.
+              // Counting them diluted every rate and skewed average age.
+              if (task.taskStatus === Task.Status.Dropped) {
+                continue;
+              }
+              measuredTasks++;
 
               // OMN-339: dropped tasks (and tasks in dropped projects) keep
               // completed === false, so the overdue and inbox gates use the
@@ -502,15 +512,15 @@ export const WORKFLOW_ANALYSIS_V3 = `
           };
 
           patterns.workflowMetrics = {
-            availablePercentage: totalTasks > 0 ? round1(availableTasks / totalTasks * 100) : 0,
-            overduePercentage: totalTasks > 0 ? round1(overdueTasks / totalTasks * 100) : 0,
-            flaggedPercentage: totalTasks > 0 ? round1(flaggedTasks / totalTasks * 100) : 0,
-            blockedPercentage: totalTasks > 0 ? round1(blockedTasks / totalTasks * 100) : 0,
-            deferredPercentage: totalTasks > 0 ? round1(totalDeferredTasks / totalTasks * 100) : 0,
+            availablePercentage: measuredTasks > 0 ? round1(availableTasks / measuredTasks * 100) : 0,
+            overduePercentage: measuredTasks > 0 ? round1(overdueTasks / measuredTasks * 100) : 0,
+            flaggedPercentage: measuredTasks > 0 ? round1(flaggedTasks / measuredTasks * 100) : 0,
+            blockedPercentage: measuredTasks > 0 ? round1(blockedTasks / measuredTasks * 100) : 0,
+            deferredPercentage: measuredTasks > 0 ? round1(totalDeferredTasks / measuredTasks * 100) : 0,
             // OMN-291 (D16): screen counts, not the old strategic/problematic verdict.
-            deferredOver90DaysPercentage: totalTasks > 0 ? round1(deferralsOver90Days / totalTasks * 100) : 0,
-            deferredKeywordMatchedPercentage: totalTasks > 0 ? round1(deferralsKeywordMatched / totalTasks * 100) : 0,
-            inboxPercentage: totalTasks > 0 ? round1(totalInboxTasks / totalTasks * 100) : 0
+            deferredOver90DaysPercentage: measuredTasks > 0 ? round1(deferralsOver90Days / measuredTasks * 100) : 0,
+            deferredKeywordMatchedPercentage: measuredTasks > 0 ? round1(deferralsKeywordMatched / measuredTasks * 100) : 0,
+            inboxPercentage: measuredTasks > 0 ? round1(totalInboxTasks / measuredTasks * 100) : 0
           };
 
           // Add deferral pattern analysis
@@ -521,8 +531,8 @@ export const WORKFLOW_ANALYSIS_V3 = `
             // strategic/problematic split they replace.
             over90Days: deferralsOver90Days,
             keywordMatched: deferralsKeywordMatched,
-            over90DaysRate: totalTasks > 0 ? round1(deferralsOver90Days / totalTasks * 100) : 0,
-            keywordMatchedRate: totalTasks > 0 ? round1(deferralsKeywordMatched / totalTasks * 100) : 0,
+            over90DaysRate: measuredTasks > 0 ? round1(deferralsOver90Days / measuredTasks * 100) : 0,
+            keywordMatchedRate: measuredTasks > 0 ? round1(deferralsKeywordMatched / measuredTasks * 100) : 0,
             // True "Top 10": rank by deferral magnitude (longest defer first), not DB iteration order
             deferralDetails: deferredTaskDetails.slice().sort(function(a, b) { return b.deferDays - a.deferDays; }).slice(0, 10)
           };
@@ -542,6 +552,7 @@ export const WORKFLOW_ANALYSIS_V3 = `
             patterns: patterns,
             data: includeRawData ? data : undefined,
             totalTasks: totalTasks,
+            measuredTasks: measuredTasks,
             totalProjects: totalProjects,
             dataPoints: maxTasksToProcess
           });
@@ -563,6 +574,7 @@ export const WORKFLOW_ANALYSIS_V3 = `
           patterns: analysis.patterns,
           data: analysis.data,
           totalTasks: analysis.totalTasks,
+          measuredTasks: analysis.measuredTasks,
           totalProjects: analysis.totalProjects,
           analysisTime: analysisTime,
           dataPoints: analysis.dataPoints,

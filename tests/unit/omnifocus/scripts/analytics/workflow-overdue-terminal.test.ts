@@ -19,6 +19,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 interface WorkflowOut {
   totalTasks: number;
+  measuredTasks: number;
   patterns: {
     workflowMetrics: { overduePercentage: number; inboxPercentage: number };
     workloadDistribution: {
@@ -52,9 +53,10 @@ describe('OMN-339 — workflow_analysis excludes terminal-status tasks from over
     ]);
 
     expect(out.totalTasks).toBe(4);
-    // Only 'live' is overdue: 1 of 4.
-    expect(out.patterns.workflowMetrics.overduePercentage).toBe(25);
-    expect(out.patterns.workloadDistribution.byProject.P.overdueRate).toBe(25);
+    // Only 'live' is overdue: 1 of the 3 that are not dropped.
+    expect(out.measuredTasks).toBe(3);
+    expect(out.patterns.workflowMetrics.overduePercentage).toBe(33.3);
+    expect(out.patterns.workloadDistribution.byProject.P.overdueRate).toBe(33.3);
   });
 
   // Live verify (2026-10-01) found workflow overdue 155 vs overdue_analysis
@@ -109,6 +111,6 @@ describe('OMN-339 — workflow_analysis excludes terminal-status tasks from over
       }),
     ]);
 
-    expect(out.patterns.workflowMetrics.inboxPercentage).toBe(50);
+    expect(out.patterns.workflowMetrics.inboxPercentage).toBe(100); // the only task that is not dropped
   });
 });

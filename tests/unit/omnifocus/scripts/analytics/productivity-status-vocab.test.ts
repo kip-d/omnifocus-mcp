@@ -22,10 +22,9 @@ function fakeProject(name: string, status: unknown) {
     id: { primaryKey: name },
     name,
     status,
-    task: { children: [] },
+    // Recent activity (on the root task; Project has no `modified`) so the row emits even with zero tasks.
+    task: { children: [], modified: new Date() },
     completionDate: null,
-    // Recent activity so the row emits even with zero tasks.
-    modified: new Date(),
   };
 }
 

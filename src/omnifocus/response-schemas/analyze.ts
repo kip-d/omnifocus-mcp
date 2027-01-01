@@ -24,14 +24,12 @@ const ProductivityProjectStatsValue = z
 
 /**
  * Per-tag stats value — emitted by productivity-stats-v3.ts tagStats map.
- * Source: tagStats[tagName] = {available, remaining, completionRate}.
- * completionRate is toFixed(1) → string.
+ * Source: tagStats[tagName] = {available, remaining}, unfinished tasks only.
  */
 const ProductivityTagStatsValue = z
   .object({
     available: z.number(),
     remaining: z.number(),
-    completionRate: z.string(),
   })
   .strict();
 
@@ -310,6 +308,8 @@ export const WorkflowAnalysisDataSchema = z
     // passthrough: includeRawData echo — raw task/project/workload data; undefined-dropped when false
     data: z.unknown().optional(),
     totalTasks: z.number(),
+    // Tasks that are not dropped: the denominator of every workflowMetrics percentage
+    measuredTasks: z.number(),
     totalProjects: z.number(),
     analysisTime: z.number(),
     dataPoints: z.number(),

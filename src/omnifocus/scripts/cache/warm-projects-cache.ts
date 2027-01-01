@@ -75,8 +75,8 @@ export const WARM_PROJECTS_CACHE_SCRIPT = `
             }
 
             // Folder
-            if (project.folder) {
-              projectObj.folder = project.folder.name;
+            if (project.parentFolder) {
+              projectObj.folder = project.parentFolder.name;
             }
 
             // Dates
@@ -110,8 +110,7 @@ export const WARM_PROJECTS_CACHE_SCRIPT = `
               const interval = project.reviewInterval;
               projectObj.reviewInterval = {
                 unit: interval.unit || 'day',
-                steps: interval.steps || 1,
-                fixed: interval.fixed || false
+                steps: interval.steps || 1
               };
               projectObj.reviewIntervalDetails = {
                 unit: interval.unit || 'day',

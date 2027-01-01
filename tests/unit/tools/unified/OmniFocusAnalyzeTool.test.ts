@@ -947,7 +947,8 @@ describe('OmniFocusAnalyzeTool', () => {
               workflowMetrics: { availablePercentage: 50, overduePercentage: 10, blockedPercentage: 5 },
               deferralAnalysis: { totalDeferred: 7, over90Days: 2, keywordMatched: 3 },
             },
-            totalTasks: 200,
+            totalTasks: 210,
+            measuredTasks: 200,
             totalProjects: 12,
             analysisTime: 250,
             dataPoints: 200,
@@ -1007,6 +1008,7 @@ describe('OmniFocusAnalyzeTool', () => {
               deferralAnalysis: { totalDeferred: 1, over90Days: 1, keywordMatched: 0 },
             },
             totalTasks: 4,
+            measuredTasks: 4,
             totalProjects: 1,
             analysisTime: 10,
             dataPoints: 4,
@@ -2145,6 +2147,7 @@ describe('OmniFocusAnalyzeTool', () => {
 
       expect(res.success).toBe(false);
       expect(res.error?.code).toBe('EXECUTION_ERROR');
+      expect(res.error?.message).toContain('Script execution timed out');
       // No fabricated findings may ride along on the failure
       expect(res.data?.duplicates).toBeUndefined();
     });
